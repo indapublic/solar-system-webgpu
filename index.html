@@ -455,9 +455,9 @@
     <div><small data-i18n="moonAlt">Высота</small> <strong id="lunarAltitude"></strong></div>
     <strong id="lunarSpeed"></strong>
   </div>
-  <small data-i18n="moonHelp">WASD — полёт · Q/E — ниже/выше · Стрелки — обзор · H — панель</small>
+  <small id="lunarHelp">WASD — полёт · Q/E — ниже/выше · Стрелки — обзор · H — панель</small>
   <div class="instruments">
-    <button id="lunarAction"></button><button id="lunarPhoto">PNG 4K</button>
+    <button id="lunarAction"></button><button id="lunarWalk" hidden></button><button id="lunarPhoto">PNG 4K</button>
     <button id="lunarExit" data-i18n="tourExit">Выход</button>
   </div>
 </div>
@@ -777,8 +777,9 @@ const I18N = {
     linkFileShort: 'file:// — получателю нужен этот же HTML-файл',    badLink: 'Ссылка повреждена или устарела', mOk: 'ОК', mCancel: 'Отмена',
     moonStart:'Посадка на Луну · J', moonAlt:'Высота', moon_descend:'Луна · Снижение', moon_hold:'Луна · Ручной полёт',
     moon_landed:'Луна · На поверхности', moon_ascend:'Луна · Взлёт', moonKm:' км', moonM:' м', moonRate:' м/с',
-    moonLift:'Взлететь', moonStop:'Ручной режим', moonLand:'Посадка',
+    moonLift:'Взлететь', moonStop:'Ручной режим', moonLand:'Посадка', moonWalk:'Прогулка · F', moonExit:'В модуль · F', moon_walk:'Луна · Прогулка', moonJump:'Прыжок',
     moonHelp:'WASD — полёт · Q/E — ниже/выше · Стрелки — обзор · H — панель',
+    walkHelp:'WASD — ходьба · Пробел — прыжок · Стрелки — обзор · До модуля ',
     tourStart:'Кинотур · C', savePhoto:'Снимок 4K · P', tourPause:'Пауза', tourResume:'Продолжить',
     tourPrev:'Назад', tourNext:'Далее', tourExit:'Выход', photoRendering:'Сохраняю PNG 4K', photoError:'Ошибка снимка',
     tourHint:'Маршрут и длительность сцен задаются в настройках обоев.',
@@ -870,8 +871,9 @@ const I18N = {
     badLink: 'The link is damaged or outdated', mOk: 'OK', mCancel: 'Cancel',
     moonStart:'Moon landing · J', moonAlt:'Altitude', moon_descend:'Moon · Descent', moon_hold:'Moon · Manual flight',
     moon_landed:'Moon · Landed', moon_ascend:'Moon · Ascent', moonKm:' km', moonM:' m', moonRate:' m/s',
-    moonLift:'Lift off', moonStop:'Take control', moonLand:'Land',
+    moonLift:'Lift off', moonStop:'Take control', moonLand:'Land', moonWalk:'Walk · F', moonExit:'Board · F', moon_walk:'Moon · On foot', moonJump:'Jump',
     moonHelp:'WASD to fly · Q/E down/up · Arrows to look · H for controls',
+    walkHelp:'WASD to walk · Space to jump · Arrows to look · Lander ',
     tourStart:'Cinema tour · C', savePhoto:'4K photo · P', tourPause:'Pause', tourResume:'Resume',
     tourPrev:'Previous', tourNext:'Next', tourExit:'Exit', photoRendering:'Saving 4K PNG', photoError:'Capture failed',
     tourHint:'Choose the route and scene duration in Wallpaper mode settings.',
@@ -1463,6 +1465,7 @@ fn bhOcclusion(ro: vec3f, rd: vec3f, time: f32, steps: i32, detail: i32) -> BHSt
   return BHState(vec3f(0.0), BH_FAR, 0.0, dir);
 }`;
 
+const ringIndices = ALL.flatMap((b,i)=>b.rings?.[0] ? [i] : []);
 const SCENE = /* wgsl */`
 struct U {
   cam: vec4f,     // xyz позиция, w время
@@ -1476,8 +1479,11 @@ struct U {
   sampleInfo: vec4f, // смещение луча в пикселях, вес истории, время анимации
   previousCamera: array<vec4f,4>,
   lunar: vec4f, // нормаль в точке посадки и высота глаз в радиусах Луны
-  plume: vec4f, // интенсивность пыли и местное время
+  plume: vec4f, // пыль, время (-1 при прогулке), смещение от модуля
   ground: vec4f, // локальный уклон и смещение рисунка грунта в метрах
+  counts: vec4u, // число видимых тел и атмосфер
+  visible: array<vec4u,10>, // младший байт — тело, следующий — атмосфера
+
 };
 struct Body {
   pos: vec4f,     // xyz, радиус (< 0 значит тела нет)
@@ -2101,6 +2107,57 @@ fn strutDistance(p: vec2f, a: vec2f, b: vec2f) -> f32 {
   return length(p-a-v*clamp(dot(p-a,v)/max(dot(v,v),0.0001),0.0,1.0));
 }
 
+// Модуль в метрах относительно места посадки. Симметричные опоры и панели.
+fn landerShape(p: vec3f) -> f32 {
+  let q=abs(p.xy);
+  let oct=max(max(q.x,q.y),0.707107*(q.x+q.y));
+  let base=max(oct-1.42,abs(p.z-1.85)-0.58);
+  let cabin=max(oct-1.12,max(abs(p.z-3.27)-0.84,0.707107*(oct+p.z-4.92)));
+  let foot=max(length(q-2.25)-0.34,abs(p.z-0.09)-0.09);
+  let a=vec3f(q,p.z)-vec3f(2.25,2.25,0.14);
+  let v=vec3f(-1.4,-1.4,1.71);
+  let leg=length(a-v*clamp(dot(a,v)/dot(v,v),0.0,1.0))-0.09;
+  let mast=max(length(q)-0.055,abs(p.z-4.6)-0.6);
+  let dish=length(p-vec3f(0,0,5.2))-0.25;
+  let wing=max(abs(q.y-1.55)-0.53,max(q.x-0.17,abs(p.z-3.2)-0.38));
+  return min(min(base,cabin),min(min(foot,leg),min(wing,min(mast,dish))));
+}
+
+fn landerView(rd: vec3f, limit: f32) -> vec4f {
+  let up=normalize(u.lunar.xyz);
+  let east=normalize(cross(vec3f(0,1,0),up));
+  let local=transpose(mat3x3f(east,cross(up,east),up));
+  let o=vec3f(u.plume.zw,u.lunar.w*1737400.0);
+  let d=local*rd;
+  let ray=vec3f(d.xy,d.z-dot(d.xy,u.ground.xy));
+  let toCenter=vec3f(0,0,2.5)-o;
+  let centerT=dot(toCenter,ray)/dot(ray,ray);
+  if (centerT<0.0 || length(toCenter-ray*centerT)>4.4) { return vec4f(0); }
+  var t=max(0.0,centerT-4.4/length(ray));
+  for (var k=0;k<64;k++) {
+    if (t>min(limit,centerT+5.0)) { break; }
+    let p=o+ray*t;
+    let dist=landerShape(p);
+    if (dist<0.003) {
+      let e=vec3f(0.002,0,0);
+      let n=normalize(vec3f(landerShape(p+e.xyz),landerShape(p+e.yxz),landerShape(p+e.yzx))-dist);
+      let sun=local*normalize(-u.cam.xyz);
+      var albedo=vec3f(0.81,0.83,0.85);
+      if (p.z<2.44) {
+        albedo=vec3f(0.92,0.48,0.095)*(0.5+bhNoise((p.xy+p.z)*32.0));
+        if (p.z<1.26 || abs(p.z-2.32)<0.06) { albedo=vec3f(0.26); }
+      } else if (abs(p.y)>1.12) {
+        albedo=select(vec3f(0.022,0.065,0.17),vec3f(0.4),min(fract(p.y*8.0),fract(p.z*8.0))<0.06);
+      } else if (abs(p.z-3.42)<0.24 && abs(p.y)<0.69 && abs(p.y)>0.08) {
+        albedo=vec3f(0.018,0.047,0.08);
+      } else if (abs(p.z-2.65)<0.07) { albedo=vec3f(0.85,0.15,0.025); }
+      return vec4f(albedo*(0.14+1.15*max(dot(sun,n),0.0)),t);
+    }
+    t+=dist*0.86/length(ray);
+  }
+  return vec4f(0);
+}
+
 fn lunarForeground(base: vec3f, meters: f32, rd: vec3f, light: vec3f) -> vec3f {
   let up = normalize(u.lunar.xyz);
   let east = normalize(cross(vec3f(0,1,0),up));
@@ -2126,7 +2183,7 @@ fn lunarForeground(base: vec3f, meters: f32, rd: vec3f, light: vec3f) -> vec3f {
   // Проекция кабины, посадочной ступени, опор и антенны вдоль солнечных лучей.
   if (lamp.z>0.02) {
     let offset = lamp.xy/lamp.z;
-    let p = xy+offset*(eye-3.0-hit.z);
+    let p = xy+u.plume.zw+offset*(select(eye-3.0,0.0,u.plume.y<0.0)-hit.z);
     var dist = min(strutDistance(p,-offset*1.35,-offset*2.35)-1.48,
                    strutDistance(p,-offset*2.6,-offset*4.0)-1.12);
     for (var side=-1;side<=1;side+=2) {
@@ -2437,18 +2494,11 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
 
   let flags = u32(u.misc.w + 0.5);
   let bhOn = (flags & 16u) != 0u;
-  // небо; чёрная дыра рисуется отдельным проходом поверх сцены
-  var col = skySample(rd, time);
-  // глубокое звёздное поле: объёмные звёзды с параллаксом (для обоев и дальних планов)
-  if ((flags & 8u) != 0u) {
-    col += deepStarsWarped(ro, rd, ndc);
-  }
-  // орбиты планет — отдельные линии с настоящими эллипсами, см. pOrb
-
-  // ближайшее тело
+  // Только первичные лучи. Затмения и отражённый свет используют полный список.
   var tP = 1e30;
   var iP = -1;
-  for (var i = 0; i < NB; i++) {
+  for (var k=0u; k<u.counts.x; k++) {
+    let i = i32(u.visible[k/4u][k%4u] & 255u);
     let b = bodies[i];
     if (b.pos.w <= 0.0) { continue; }
     var t = hitSphere(ro, rd, b.pos.xyz, b.pos.w);
@@ -2466,21 +2516,27 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
   var tR = 1e30;
   var nearestRing: Ring;
   var rIdx = -1;
-  for (var i = 0; i < NB; i++) {
-    let rr = ringAt(ro, rd, i);
-    if (rr.a > 0.0 && rr.t < tR) { tR = rr.t; rIdx = i; nearestRing = rr; }
+  if ((flags & 4u) != 0u) {
+    let ringBodies = array<i32,${ringIndices.length}>(${ringIndices.join(',')});
+    for (var k=0; k<${ringIndices.length}; k++) {
+      let i=ringBodies[k];
+      let rr=ringAt(ro,rd,i);
+      if (rr.a>0.0 && rr.t<tR) { tR=rr.t; rIdx=i; nearestRing=rr; }
+    }
   }
 
-  // ближе — значит рисуется последним: сначала дальнее, на него — ближнее
-  if (iP >= 0 && (rIdx < 0 || tP <= tR)) {
-    // планета ближе колец: сами кольца за ней не видны
-    col = shade(iP, tP, rd);
-    depthT = tP;
-  } else if (rIdx >= 0) {
-    if (iP >= 0) { col = shade(iP, tP, rd); depthT = tP; }  // планета позади колец
-    let rr = nearestRing;
-    col = mix(col, rr.col, rr.a);
-    if (rr.t < depthT) { depthT = rr.t; }
+  // Непрозрачный диск полностью заменяет небо. Кольца смешиваем с видимым фоном.
+  var col: vec3f;
+  if (iP>=0) {
+    col=shade(iP,tP,rd);
+    depthT=tP;
+  } else {
+    col=skySample(rd,time);
+    if ((flags & 8u)!=0u) { col+=deepStarsWarped(ro,rd,ndc); }
+  }
+  if (rIdx>=0 && tR<tP) {
+    col=mix(col,nearestRing.col,nearestRing.a);
+    depthT=min(depthT,tR);
   }
 
   // глубина заметных экранных свечений: хвосты, атмосферы, ореол Солнца.
@@ -2488,7 +2544,8 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
   var fxDepth = FAR;
 
   // атмосферное гало: мягкое свечение сразу за лимбом (Земля, Венера, Титан, Марс, гиганты)
-  for (var i = 0; i < NB; i++) {
+  for (var k=0u; k<u.counts.y; k++) {
+    let i = i32(u.visible[k/4u][k%4u] >> 8u);
     let b = bodies[i];
     let code = b.extra.w;
     if (code < 0.5 || b.pos.w <= 0.0) { continue; }
@@ -2612,6 +2669,11 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
   }
 
   // экранные свечения не должны считаться фоном при подстановке линзированного неба
+  if (u.lunar.w>0.0 && u.plume.y<0.0) {
+    let unit=bodies[8].pos.w/1737400.0;
+    let craft=landerView(rd,depthT/unit);
+    if (craft.w>0.0) { col=craft.rgb; depthT=craft.w*unit; }
+  }
   depthT = min(depthT, fxDepth);
 
   var out: FragOut;
@@ -2973,8 +3035,31 @@ try {
 }
 
 // ============================================================ ресурсы и пайплайны
-const ubo = device.createBuffer({ size: 256, usage: BU.UNIFORM | BU.COPY_DST });
-const U = new Float32Array(64);
+const ubo = device.createBuffer({ size: 432, usage: BU.UNIFORM | BU.COPY_DST });
+const U = new Float32Array(108);
+const viewIds = new Uint32Array(U.buffer,256);
+// Отсекаем целые сферы только за плоскостями кадра. Камера уже учитывает
+// режим прогулки, формат снимка и поворот. Запас покрывает TAA и округление f32.
+function collectVisibleBodies() {
+  const tx=U[7]*(1+2*U[18]), ty=U[11]*(1+2*U[19]);
+  const nx=Math.hypot(1,tx), ny=Math.hypot(1,ty);
+  let count=0, halos=0;
+  viewIds.fill(0);
+  for (let i=0;i<ALL.length;i++) {
+    const o=i*BODY_STRIDE, r=bodyData[o+3];
+    if (r<=0) continue;
+    const x=bodyData[o]-U[0], y=bodyData[o+1]-U[1], z=bodyData[o+2]-U[2];
+    const front=x*U[12]+y*U[13]+z*U[14];
+    const radius=1.27*r+0.002*(Math.abs(x)+Math.abs(y)+Math.abs(z));
+    if (front < -radius ||
+        Math.abs(x*U[4]+y*U[5]+z*U[6]) > front*tx+radius*nx ||
+        Math.abs(x*U[8]+y*U[9]+z*U[10]) > front*ty+radius*ny) continue;
+    viewIds[4+count++] |= i;
+    if (bodyData[o+15]>0) viewIds[4+halos++] |= i<<8;
+  }
+  viewIds[0]=count;
+  viewIds[1]=halos;
+}
 const bodyBuf = device.createBuffer({ size: bodyData.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
 Q.writeBuffer(bodyBuf, 0, bodyData);
 const cometBuf = device.createBuffer({ size: cometData.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
@@ -6777,6 +6862,7 @@ addEventListener('keydown', (e) => {
     if (tour.lunar) {
       if (e.code==='Escape' || e.code==='KeyJ') endTour();
       else if (e.code==='Space') lunarAction();
+      else if (e.code==='KeyF') toggleWalk();
       else if (e.code==='KeyP') requestPhoto();
       else if (e.code==='KeyH') document.body.classList.toggle('tourHidden');
       else tour.lunar.input.add(e.code);
@@ -6919,6 +7005,7 @@ if (WALL) {
 }
 
 // Тур использует маршрут обоев, но не меняет его настройки и дату симуляции.
+let menuSection='graphics', menuReturnFocus=null, guideOpenedAt=0;
 let tour = null;
 function startTour() {
   if (WALL || tour) return;
@@ -7057,9 +7144,34 @@ function startLunar() {
   lunarTick(0);
 }
 
+function toggleWalk() {
+  const l = tour.lunar;
+  if (l.mode==='landed') {
+    const {lon,lat,heading,tilt} = l;
+    l.cabin = {lon,lat,heading,tilt};
+    l.mode='walk';
+    l.lon -= 8/(LUNAR_RADIUS*Math.cos(lat));
+    l.lat -= 3/LUNAR_RADIUS;
+    l.heading = Math.atan2(8,3);
+    l.tilt = 0.08;
+    l.dust = 0;
+  } else if (l.mode==='walk') {
+    Object.assign(l,l.cabin);
+    l.mode='landed';
+    l.cabin=null;
+  } else return;
+  l.input.clear();
+  l.height=l.vz=0;
+  lunarTick(0);
+}
+
 function lunarAction() {
   const l = tour.lunar;
-  if (l.mode === 'landed') l.mode = 'ascend';
+  if (l.mode==='walk') {
+    if (l.height===0) l.vz=1.85;
+    return;
+  }
+  if (l.mode==='landed') l.mode='ascend';
   else if (l.mode === 'hold') l.mode = 'descend';
   else l.mode = 'hold';
 }
@@ -7067,7 +7179,8 @@ function lunarAction() {
 function lunarTick(dt) {
   const l = tour.lunar, moon = ALL[8];
   const down = k => Number(l.input.has(k));
-  const vertical = down('KeyE')-down('KeyQ');
+  const walking = l.mode==='walk';
+  const vertical = walking ? 0 : down('KeyE')-down('KeyQ');
   const ahead = down('KeyW')-down('KeyS');
   const side = down('KeyD')-down('KeyA');
   const turn = down('ArrowRight')-down('ArrowLeft');
@@ -7077,19 +7190,39 @@ function lunarTick(dt) {
   const c = Math.cos(l.heading), s = Math.sin(l.heading);
   const ground = moonElevation(l.lon,l.lat);
   const oldHeight = l.height;
-  if (vertical || ((ahead || side) && l.height>0)) l.mode='hold';
-  if (l.height>0 && (ahead || side)) {
-    const step = dt*clamp(0.55*l.height+12,12,9000)/Math.hypot(ahead,side)/LUNAR_RADIUS;
+  if (!walking && (vertical || ((ahead || side) && l.height>0))) l.mode='hold';
+  if ((l.height>0 || walking) && (ahead || side)) {
+    const walkSpeed = walking ? 2.4 : clamp(0.55*l.height+12,12,9000);
+    const step = dt*walkSpeed/Math.hypot(ahead,side)/LUNAR_RADIUS;
     l.lon += (ahead*s+side*c)*step/Math.cos(l.lat);
     l.lat = clamp(l.lat+(ahead*c-side*s)*step,-1.54,1.54);
   }
+  if (walking) {
+    // Расстояние от неподвижного модуля в касательной плоскости.
+    const scale = LUNAR_RADIUS*Math.cos(l.cabin.lat);
+    const x=(l.lon-l.cabin.lon)*scale, y=(l.lat-l.cabin.lat)*LUNAR_RADIUS;
+    const r=Math.hypot(x,y);
+    l.distance=Math.max(3.75,r);
+    l.dx=x*l.distance/r;
+    l.dy=y*l.distance/r;
+    l.lon=l.cabin.lon+l.dx/scale;
+    l.lat=l.cabin.lat+l.dy/LUNAR_RADIUS;
+  }
   const floor = moonElevation(l.lon,l.lat);
-  // При ручном полёте держим радиус, поэтому склон может встретиться раньше.
   const rate = l.mode==='descend' ? -1 : l.mode==='ascend' ? 1 : vertical;
-  const speed = Math.min(18000,0.65*l.height+2);
-  l.height = clamp(oldHeight+(ground-floor)+dt*rate*speed,0,120000);
-  if (l.height===0) l.mode='landed';
-  if (l.mode==='ascend' && l.height>=25000) { l.height=25000; l.mode='hold'; }
+  if (walking) {
+    // Высота подошв над грунтом. В полёте учитываем изменение высоты склона.
+    if (l.height>0 || l.vz>0) {
+      const g=1.62;
+      l.height=Math.max(0,oldHeight+(ground-floor)+(l.vz-g*dt/2)*dt);
+      l.vz=l.height>0 ? l.vz-g*dt : 0;
+    }
+  } else {
+    const speed = Math.min(18000,0.65*l.height+2);
+    l.height = clamp(oldHeight+(ground-floor)+dt*rate*speed,0,120000);
+    if (l.height===0) l.mode='landed';
+    if (l.mode==='ascend' && l.height>=25000) { l.height=25000; l.mode='hold'; }
+  }
   l.speed = dt>0 ? (l.height-oldHeight)/dt : 0;
   l.clock += dt;
   const thrust = rate!==0 && oldHeight!==l.height;
@@ -7099,7 +7232,8 @@ function lunarTick(dt) {
   const up = [cl*ca,sa,-sl*ca];
   const east = [-sl,0,-cl], north = [-cl*sa,ca,sl*sa];
   const forward = north.map((v,j)=>v*c+east[j]*s);
-  const eye = l.height+3;
+  const eye = l.height+(walking ? 1.72 : 3);
+  l.eye=eye;
   const radius = moon.R*(1+(floor+eye)/LUNAR_RADIUS);
   [posX,posY,posZ] = up.map((v,j)=>moon.pos[j]+radius*v);
   const delta = 25/LUNAR_RADIUS;
@@ -7119,11 +7253,15 @@ function lunarTick(dt) {
   $('lunarStatus').textContent = T('moon_'+l.mode);
   $('lunarAltitude').textContent = l.height>=1000 ? (l.height/1000).toFixed(2)+T('moonKm') : l.height.toFixed(1)+T('moonM');
   $('lunarSpeed').textContent = l.speed.toFixed(1)+T('moonRate');
-  $('lunarAction').textContent = T(l.mode==='landed'?'moonLift':l.mode==='hold'?'moonLand':'moonStop');
+  $('lunarAction').textContent = T(walking?'moonJump':l.mode==='landed'?'moonLift':l.mode==='hold'?'moonLand':'moonStop');
+  $('lunarWalk').hidden = !walking && l.mode!=='landed';
+  $('lunarWalk').textContent = T(walking?'moonExit':'moonWalk');
+  $('lunarHelp').textContent = walking ? T('walkHelp')+l.distance.toFixed(1)+T('moonM') : T('moonHelp');
 }
 
 $('lunarStart').onclick = startLunar;
 $('lunarAction').onclick = lunarAction;
+$('lunarWalk').onclick = toggleWalk;
 $('lunarExit').onclick = endTour;
 $('lunarPhoto').onclick = requestPhoto;
 addEventListener('keyup', e => tour?.lunar?.input.delete(e.code));
@@ -7380,10 +7518,12 @@ function frame(now) {
   if (tour?.lunar) {
     const l = tour.lunar;
     U.set(l.right,4); U.set(l.up,8); U.set(l.fwd,12);
-    U.set(l.normal,52); U[55]=(l.height+3)/LUNAR_RADIUS;
-    U[56]=l.dust; U[57]=l.clock;
+    U.set(l.normal,52); U[55]=l.eye/LUNAR_RADIUS;
+    U[56]=l.dust; U[57]=l.cabin ? -1 : l.clock;
+    U[58]=l.cabin ? l.dx : 0; U[59]=l.cabin ? l.dy : 0;
     U.set(l.ground,60);
   }
+  collectVisibleBodies();
   Q.writeBuffer(ubo, 0, U);
 
   // телескоп: геометрия в мировых координатах и в буфер
@@ -7680,7 +7820,6 @@ if (WALL) {
 updateClock();
 syncDateUI();
 // Navigation and first-run guide. Existing controls retain their event handlers.
-let menuSection='graphics', menuReturnFocus=null, guideOpenedAt=0;
 function clearMovement() { for(const k in keys) keys[k]=0; }
 function showMenu(section=menuSection) {
   if(!panel.classList.contains('open')) menuReturnFocus=document.activeElement;

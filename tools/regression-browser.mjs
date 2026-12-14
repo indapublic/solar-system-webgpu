@@ -122,6 +122,18 @@ try {
     await inside("tour.lunar.height=0.25; $('lunarAction').click()");
     await until(`__regression("tour.lunar.mode==='landed'")`);
     assert.equal(await inside('tour.lunar.height'),0);
+    const cabin = await inside('[tour.lunar.lon,tour.lunar.lat]');
+    await key('KeyF',true); await key('KeyF',false);
+    assert.equal(await inside('tour.lunar.mode'),'walk');
+    await key('KeyS',true);
+    await until('__regression("tour.lunar.distance > 9")');
+    await key('KeyS',false);
+    await key('Space',true); await key('Space',false);
+    await until('__regression("tour.lunar.height > 0.6")');
+    await until('__regression("tour.lunar.height === 0")');
+    await inside("$('lunarWalk').click()");
+    assert.deepEqual(await inside('[tour.lunar.lon,tour.lunar.lat]'),cabin);
+    assert.equal(await inside('tour.lunar.mode'),'landed');
     await key('Space',true); await key('Space',false);
     await until('__regression("tour.lunar.height > 0.1")');
     await key('Escape',true); await key('Escape',false);
