@@ -89,6 +89,27 @@ try {
     }
     await evaluate('document.getElementById("shipBtn").click()');
     assert.equal(await evaluate('document.querySelector("[data-section=ship]").hidden'),false);
+    const beforeTour = await inside(`(() => {
+      timeSpeed=0;
+      const snapshot = [target,tkA,tkB,tkC,simDays,SET.exposure,SET.fov,SET.safe];
+      $('tourStart').click();
+      return snapshot;
+    })()`);
+    await until('__regression("tour && tour.elapsed > 0.1")');
+    await key('Space',true); await key('Space',false);
+    const pausedAt = await inside('tour.elapsed');
+    await sleep(220);
+    assert.equal(await inside('tour.elapsed'),pausedAt,'tour pause stops camera');
+    const scene = await inside('tour.index');
+    await key('ArrowRight',true); await key('ArrowRight',false);
+    assert.equal(await inside('tour.index'),await inside(`(${scene}+1)%tour.route.length`));
+    await inside(`$('tourLight').value=0.66; $('tourZoom').value=0.48; tour.elapsed=SET.wallDwell-0.001; pauseTour()`);
+    await until('__regression("tour.elapsed < 2")');
+    await key('Escape',true); await key('Escape',false);
+    assert.equal(await inside('tour'),null);
+    const restored = await inside('[target,tkA,tkB,tkC,simDays,SET.exposure,SET.fov,SET.safe]');
+    assert.ok(restored.every((v,i)=>v===beforeTour[i] || Math.abs(v-beforeTour[i])<1e-6),'tour restores tracking and camera settings');
+    await evaluate('document.getElementById("shipBtn").click()');
     await evaluate('document.getElementById("gear").click();document.getElementById("gear").click()');
     assert.equal(await evaluate('document.querySelector("[data-section=graphics]").hidden'),false);
     await evaluate('document.querySelector(".menuHeader button").click()');
@@ -97,10 +118,84 @@ try {
       await send('Page.reload'); await sleep(250);
       await until('typeof __regression === "function"');
     };
+    // Feed the real GPU meter dark, bright, dark frames without disturbing the live scene.
+    const gains = await inside(`(async () => {
+      const src = tex(16,16,HDR,TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING);
+      const gain = device.createBuffer({size:4,usage:BU.STORAGE | BU.COPY_SRC});
+      const result = device.createBuffer({size:12,usage:BU.COPY_DST | BU.MAP_READ});
+      const camera = device.createBuffer({size:128,usage:BU.UNIFORM | BU.COPY_DST});
+      Q.writeBuffer(camera,124,new Float32Array([0.1]));
+      const group = device.createBindGroup({layout:pMeter.getBindGroupLayout(0), entries:[
+        {binding:0,resource:src.createView()}, {binding:1,resource:{buffer:gain}},
+        {binding:2,resource:{buffer:camera}},
+      ]});
+      const enc = device.createCommandEncoder();
+      [0,5,0].forEach((v,i) => {
+        enc.beginRenderPass({colorAttachments:[{view:src.createView(),loadOp:'clear',
+          storeOp:'store',clearValue:[v,v,v,1]}]}).end();
+        const pass = enc.beginComputePass();
+        pass.setPipeline(pMeter); pass.setBindGroup(0,group); pass.dispatchWorkgroups(1); pass.end();
+        enc.copyBufferToBuffer(gain,0,result,4*i,4);
+      });
+      Q.submit([enc.finish()]);
+      await result.mapAsync(GPUMapMode.READ);
+      const values = Array.from(new Float32Array(result.getMappedRange()));
+      result.unmap();
+      for (const resource of [gain,result,camera,src]) resource.destroy();
+      return values;
+    })()`);
+    assert.ok(gains[0] > 1 && gains[1] < gains[0] && gains[1] > 0.48 &&
+              gains[2] > gains[1] && gains[2] < gains[0], 'gradual exposure response: '+gains);
+    // Check signed height decoding, channel order and the 180° longitude shift.
+    const relief = await inside(`(async () => {
+      const dem = await loadBitmap('assets/terrain.png');
+      const ctx = new OffscreenCanvas(dem.width,dem.height).getContext('2d');
+      ctx.drawImage(dem,0,0);
+      dem.close();
+      function height(lon,lat) {
+        const [r,g] = ctx.getImageData((lon+180)*8,(90-lat)*8,1,1).data;
+        return [(r-128)*96,(g-70)*128];
+      }
+      return [height(-133,18.65)[1],height(70,-42)[1],height(-95,-19)[0],height(-180,0)[0]];
+    })()`);
+    assert.ok(relief[0]>17000 && relief[1]<-5000 && relief[2]<-1500 && relief[3]>1500,
+      'Olympus, Hellas, Orientale and lunar far side: '+relief);
     for(const mode of ['low','medium','full','auto']) {
       await evaluate(`document.querySelector('[data-q="${mode}"]').click()`);
       await sleep(150);
       const perf=await evaluate('__perf()');assert.equal(perf.quality,mode);
+      if (mode === 'full') {
+        await until('__regression("sky8?.width === 8192 && sky8.height === 4096 && sampleIndex >= 3 && historyTextures.length === 2")');
+        const deep = await inside('SET.deep');
+        await evaluate('document.getElementById("cDeep").click()');
+        assert.equal(await inside('SET.deep'),!deep);
+        await evaluate('document.getElementById("cDeep").click()');
+        assert.equal(await inside('SET.deep'),deep);
+        const stableTail = await inside(`(() => {
+          const savedDay = simDays;
+          const tail = day => {
+            simDays=day; updateBodies(0);
+            return cometData.slice(8,11).join(',');
+          };
+          const first = tail(-5070);
+          tail(-5060);
+          const reversed = tail(-5070);
+          const paused = tail(-5070);
+          tail(savedDay);
+          return first === reversed && reversed === paused;
+        })()`);
+        assert.ok(stableTail,'comet dust direction survives reversing and pausing time');
+        // Exercise the close-up shaders, including the instanced ice draw.
+        for (const view of ['__sunGo(1350)', '__near(4,3)', '__near(5,2)', '__near(2,3)', '__near(3,2.2)', '__near(8,2.2)']) {
+          const start = await inside('timeSpeed=0;'+view+';sampleIndex');
+          await until(`__regression("sampleIndex >= ${start+3}")`);
+          await inside('device.queue.onSubmittedWorkDone()');
+          assert.equal(await evaluate('document.getElementById("err").textContent'),'',view);
+        }
+      } else {
+        assert.equal(await inside('historyTextures.length'),0,'release TAA targets outside full quality');
+        await until('__regression("sky8 === null && bgSky8 === null")');
+      }
       console.log(page,'profile',perf);
     }
     await inside('setSafe(true);timeSpeed=0;__rockGo(0,0,-3)');
@@ -133,6 +228,7 @@ try {
       assert.equal(await evaluate('localStorage.getItem("nd.set")'),saved,'other saves never persist preview overrides');
       if (!safe) {
         const shot=await send('Page.captureScreenshot',{format:'png'});
+        await mkdir(path.join(root,'docs/bh-render'),{recursive:true});
         await writeFile(path.join(root,'docs/bh-render',page==='/'?'preview-index.png':'preview-wall.png'),Buffer.from(shot.data,'base64'));
       }
       await evaluate('document.getElementById("bhPreviewExit").click()');

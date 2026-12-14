@@ -21,6 +21,26 @@
 файлы встроены в HTML как `data:`URL. В сцене к ним применяются освещение, мипы и
 постобработка — это производный визуальный результат, а не изменённые исходные файлы.
 
+## Карты высот
+
+`assets/terrain.png` подготовлена из двух глобальных наборов данных NASA Planetary
+Data System, Geosciences Node, Washington University in St. Louis.
+
+- Луна — [LRO / LOLA](https://pds-geosciences.wustl.edu/missions/lro/lola.htm),
+  [LDEM_16 V3.1](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/ldem_16.img)
+  ([описание](https://pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/lola_gdr/cylindrical/img/ldem_16.lbl)).
+  Высоты относительно сферы радиусом 1737,4 км.
+- Марс — [Mars Global Surveyor / MOLA MEGDR](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html),
+  [MEGT90N000EB](https://pds-geosciences.wustl.edu/mgs/urn-nasa-pds-mgs_mola_topography_derived/meg016/megt90n000eb.img)
+  ([описание](https://pds-geosciences.wustl.edu/mgs/urn-nasa-pds-mgs_mola_topography_derived/meg016/megt90n000eb.xml)).
+  Высоты относительно ареоида Марса.
+
+Для пересборки из скачанных IMG запустите в Node.js 22.2 или новее
+`node tools/terrain.mjs ldem_16.img megt90n000eb.img`. Скрипт проверяет SHA-256,
+усредняет блоки 2×2 и переносит нулевой меридиан в центр карты 2880×1440.
+Высота в метрах кодируется как `(R − 128) × 96` для Луны и `(G − 70) × 128` для Марса
+при значениях каналов от 0 до 255. Для обновления обоев запустите `node tools/inline.mjs`.
+
 ## Панорама Млечного Пути
 
 `assets/milkyway_4k.jpg` — [ESO/S. Brunier, «The Milky Way panorama»](https://www.eso.org/public/images/eso0932a/).
@@ -29,6 +49,15 @@
 
 Изменения: панорама используется как equirectangular-текстура неба без изменения
 содержимого.
+
+`assets/milkyway_8k.jpg` — [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/),
+[исходная карта Млечного Пути в галактических координатах](https://svs.gsfc.nasa.gov/vis/a000000/a004800/a004851/milkyway_2020_8k_gal.exr).
+
+NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC.
+
+Исходный OpenEXR преобразован в JPEG с коррекцией яркости и сжатием светлых
+тонов, с сохранением разрешения 8192×4096. Процедурные туманности, галактики,
+пылинки и дифракционные лучи добавлены шейдерами проекта.
 
 ## Каталог звёзд и созвездий
 

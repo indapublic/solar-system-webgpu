@@ -75,7 +75,7 @@ test('asteroid segment regressions', () => {
 function physics() {
   const el = { style: {}, classList: { remove() {} } };
   const ctx = vm.createContext({
-    SET: { bh: true, safe: false }, bhPreview: null, BH: [100000, 0, 0], BH_H: 500, BH_PULL: 7000,
+    SET: { bh: true, safe: false }, bhPreview: null, tour: null, BH: [100000, 0, 0], BH_H: 500, BH_PULL: 7000,
     BH_AXIS: [0, 1, 0], posX: 106000, posY: 0, posZ: 0,
     velX: 0, velY: 0, velZ: 0, bhFall: 0, bhSwallowed: false,
     bodyFall: -1, rockDead: false, flight: false, BASE_SPEED: 100, speedMul: 1,

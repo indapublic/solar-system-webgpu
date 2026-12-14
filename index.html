@@ -419,10 +419,35 @@
   #guide button {margin-top:20px;width:100%;padding:13px;border:0;border-radius:10px;background:#96d9ff;color:#10243c;font-size:16px;font-weight:700;cursor:pointer}
   #guide details {margin:16px 0;color:#b5c9e5} #guide label {display:flex;gap:10px;align-items:center}
   @media(max-width:600px) {#panel {top:64px;right:8px;width:calc(100vw - 48px);padding:16px} #stat {max-width:90px;min-width:0;font-size:8px;letter-spacing:0} #shipBtn {padding:10px;right:152px} #phys {display:none} #guide {padding:24px} }
+  body.touring #bhMark, body.tourHidden #tourBar { display:none }
+  #tourBar:not([hidden]) {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;
+    position:fixed;z-index:25;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+    width:max-content;max-width:calc(100vw - 48px);padding:12px 14px;background:#081021e8;
+    border:1px solid #728cb750;border-radius:16px;color:#e6eeff;font:500 13px system-ui}
+  #tourBar button {background:#16243b;border:1px solid #7998bf55;color:inherit;cursor:pointer;
+    padding:9px 13px;border-radius:9px;font:inherit}
+  #tourBar button:hover {background:#263e63}
+  #tourBar #tourPhoto {color:#081021;background:#a0dbff;font-weight:700}
+  #tourBar label {display:grid;gap:4px;font-size:11px;color:#adc2df}
+  #tourBar input {width:86px;margin:0;accent-color:#9bd9ff}
+  #tourTitle {display:grid;gap:3px;min-width:92px;margin-right:6px}
+  #tourCount {color:#9db1cd;font:11px monospace}
+  #tourProgress {width:100%;height:3px;accent-color:#97dbff}
+  @media(max-width:600px){#tourBar:not([hidden]){gap:6px;padding:10px}#tourBar button{padding:9px}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="tourBar" hidden>
+  <div id="tourTitle"><span id="tourCount"></span><strong id="tourName" aria-live="polite"></strong><progress id="tourProgress" max="1" value="0"></progress></div>
+  <button id="tourPrev" data-i18n="tourPrev">Назад</button>
+  <button id="tourPlay"></button>
+  <button id="tourNext" data-i18n="tourNext">Далее</button>
+  <label><span data-i18n="fov">Поле зрения</span><input id="tourZoom" type="range" min="0.32" max="1" step="0.01"></label>
+  <label><span data-i18n="exposure">Экспозиция</span><input id="tourLight" type="range" min="0.4" max="2" step="0.02"></label>
+  <button id="tourPhoto">PNG 4K</button>
+  <button id="tourExit" data-i18n="tourExit">Выход</button>
+</div>
 <div id="entryGlow"></div>
 <div id="toast"></div>
 <div id="bhPreviewNotice" hidden role="status">
@@ -536,6 +561,11 @@
 
   <div class="sep"></div>
 
+  <div class="seg">
+    <button id="tourStart" data-i18n="tourStart">Кинотур · C</button>
+    <button id="savePhoto" data-i18n="savePhoto">Снимок 4K · P</button>
+  </div>
+  <div class="note" data-i18n="tourHint">Маршрут и длительность сцен задаются в настройках обоев.</div>
   <div class="row"><span data-i18n="views">Закладки видов</span><span id="bmCount">0</span></div>
   <div class="bmAdd">
     <input id="bmName" maxlength="60" data-i18n-placeholder="bmPlaceholder" placeholder="Название вида">
@@ -567,7 +597,7 @@
   <label class="chk"><input type="checkbox" id="cTroj" checked><span data-i18n="trojans">Троянцы Юпитера</span></label>
   <label class="chk"><input type="checkbox" id="cHilda" checked><span data-i18n="hilda">Семейство Хильды</span></label>
   <label class="chk"><input type="checkbox" id="cKuiper" checked><span data-i18n="kuiper">Пояс Койпера</span></label>
-  <label class="chk"><input type="checkbox" id="cDeep"><span data-i18n="deep">Глубокое звёздное поле</span></label>
+  <label class="chk"><input type="checkbox" id="cDeep"><span data-i18n="deep">Глубокое поле · туманности, галактики и пыль</span></label>
   <label class="chk"><input type="checkbox" id="cRealSky" checked><span data-i18n="realSky">Реальное небо</span></label>
   <label class="chk"><input type="checkbox" id="cConst" checked><span data-i18n="consts">Созвездия</span></label>
   <label class="chk"><input type="checkbox" id="cConstNames" checked><span data-i18n="constNames">Названия созвездий</span></label>
@@ -653,9 +683,9 @@ const device = await adapter.requestDevice();
 device.addEventListener('uncapturederror', (e) => fail('GPU: ' + e.error.message));
 device.lost.then((i) => { if (i.reason !== 'destroyed') fail('GPU-устройство потеряно: ' + i.message); });
 
-const ctx = canvas.getContext('webgpu');
+const screenContext = canvas.getContext('webgpu');
 const FMT = navigator.gpu.getPreferredCanvasFormat();
-ctx.configure({ device, format: FMT, alphaMode: 'opaque' });
+screenContext.configure({ device, format: FMT, alphaMode: 'opaque' });
 const Q = device.queue, TU = GPUTextureUsage, BU = GPUBufferUsage, SS = GPUShaderStage;
 const HDR = 'rgba16float';
 const mod = (code) => device.createShaderModule({ code });
@@ -697,13 +727,13 @@ const I18N = {
     guideFind: "Найти планету и подлететь к ней",
     guideSettings: "Настройки · «Корабль» — навигация и время",
     guideMore: "Ещё команды",
-    guideCommands: "1–8 — планеты · 9 — Солнце · 0 — Луна · T — следить · V — обзор · B — чёрная дыра · R — выбраться · M — звук · Tab — интерфейс",
+    guideCommands: "1–8 — планеты · 9 — Солнце · 0 — Луна · T — следить · V — обзор · B — чёрная дыра · R — выбраться · M — звук · Tab — интерфейс · C — кинотур · P — снимок 4K",
     guideTip: "Для спокойного полёта включите «Безопасное исследование» в меню корабля. Если движение тормозит, выберите низкую графику в настройках.",
     guideRepeat: "Показывать при запуске",
     guideStart: "Начать исследование",
     boot: 'Собираю систему',
     sub: 'реальные карты планет · свободный полёт',
-    credits: 'карты планет: Solar System Scope · панорама неба: ESO/S. Brunier · звёзды: d3-celestial (Hipparcos) — CC BY 4.0',
+    credits: 'карты планет: Solar System Scope · панорама неба: ESO/S. Brunier, NASA SVS (ESA/Gaia/DPAC) · звёзды: d3-celestial (Hipparcos) — CC BY 4.0',
     keys: '<b>W A S D</b> — лететь · <b>Q E</b> — вниз/вверх · <b>Shift</b> — быстрее · <b>колесо</b> — скорость · <b>1–8</b> — планеты · <b>9</b> — солнце · <b>0</b> — луна · <b>T</b> — слежение · <b>F</b> — поиск · <b>B</b> — чёрная дыра · <b>V</b> — обзор · <b>O</b> — панель · <b>+/−</b> — время · <b>M</b> — звук · <b>клик</b> — мышь · <b>H</b> — телеметрия',
     settings: 'Настройки', language: 'Язык',
     search: 'Поиск', searchPlaceholder: 'Объект: Марс, Europa, МКС…', searchHint: '↑↓ выбрать · Enter — подлететь · Esc — закрыть',
@@ -721,6 +751,9 @@ const I18N = {
     toastLinkCopied: 'ссылка скопирована', linkTitle: 'Ссылка на вид', linkMsg: 'Скопируйте ссылку вручную.',
     linkFileMsg: 'Файл открыт с file:// — получателю нужен этот же HTML-файл.', linkFail: 'Не удалось скопировать',
     linkFileShort: 'file:// — получателю нужен этот же HTML-файл',    badLink: 'Ссылка повреждена или устарела', mOk: 'ОК', mCancel: 'Отмена',
+    tourStart:'Кинотур · C', savePhoto:'Снимок 4K · P', tourPause:'Пауза', tourResume:'Продолжить',
+    tourPrev:'Назад', tourNext:'Далее', tourExit:'Выход', photoRendering:'Сохраняю PNG 4K', photoError:'Ошибка снимка',
+    tourHint:'Маршрут и длительность сцен задаются в настройках обоев.',
     wallSettings: 'Режим обоев', wallTargets: 'Объекты показа', wallDwell: 'Смена, с', wallOrbit: 'Облёт',
     wallFps: 'Лимит FPS', wallCount: '{0} из {1}', wallEmpty: 'Оставьте хотя бы один объект',
     chrono: 'Хронометр', stop: 'стоп', timeFoot: 'суток в секунду · 5 — обычный ход',
@@ -728,7 +761,7 @@ const I18N = {
     tracking: 'Слежение', nearest: 'Ближайшее', release: 'Отпустить', keepCenter: 'Держать в центре',
     orbits: 'Орбиты', labels: 'Подписи тел', belt: 'Пояс астероидов', small: 'Кометы и малые тела',
     trojans: 'Троянцы Юпитера', hilda: 'Семейство Хильды', kuiper: 'Пояс Койпера',
-    deep: 'Глубокое звёздное поле', bh: 'Чёрная дыра', rings: 'Кольца и их тени', night: 'Огни городов на Земле',
+    deep: 'Глубокое поле · туманности, галактики и пыль', bh: 'Чёрная дыра', rings: 'Кольца и их тени', night: 'Огни городов на Земле',
     realSky: 'Реальное небо', consts: 'Созвездия', constNames: 'Названия созвездий',
     sound: 'Эмбиент', volume: 'Громкость',
     exposure: 'Экспозиция', fov: 'Поле зрения', bloom: 'Свечение',
@@ -782,13 +815,13 @@ const I18N = {
     guideFind: "Find a planet and fly to it",
     guideSettings: "Settings · Ship — navigation and time",
     guideMore: "More controls",
-    guideCommands: "1–8 — planets · 9 — Sun · 0 — Moon · T — track · V — overview · B — black hole · R — escape · M — audio · Tab — interface",
+    guideCommands: "1–8 — planets · 9 — Sun · 0 — Moon · T — track · V — overview · B — black hole · R — escape · M — audio · Tab — interface · C — tour · P — 4K photo",
     guideTip: "Enable Safe exploration in the Ship menu for a relaxed flight. Choose Low graphics in Settings if motion is slow.",
     guideRepeat: "Show on startup",
     guideStart: "Start exploring",
     boot: 'Assembling the system',
     sub: 'real planet maps · free flight',
-    credits: 'planet maps: Solar System Scope · sky panorama: ESO/S. Brunier · stars: d3-celestial (Hipparcos) — CC BY 4.0',
+    credits: 'planet maps: Solar System Scope · sky panorama: ESO/S. Brunier, NASA SVS (ESA/Gaia/DPAC) · stars: d3-celestial (Hipparcos) — CC BY 4.0',
     keys: '<b>W A S D</b> — fly · <b>Q E</b> — down/up · <b>Shift</b> — boost · <b>wheel</b> — speed · <b>1–8</b> — planets · <b>9</b> — sun · <b>0</b> — moon · <b>T</b> — track · <b>F</b> — search · <b>B</b> — black hole · <b>V</b> — overview · <b>O</b> — panel · <b>+/−</b> — time · <b>M</b> — sound · <b>click</b> — mouse · <b>H</b> — telemetry',
     settings: 'Settings', language: 'Language',
     search: 'Search', searchPlaceholder: 'Object: Mars, Europa, ISS…', searchHint: '↑↓ select · Enter — fly · Esc — close',
@@ -807,6 +840,9 @@ const I18N = {
     linkFileMsg: 'Opened from file:// — the recipient needs the same HTML file.', linkFail: 'Could not copy',
     linkFileShort: 'file:// — the recipient needs the same HTML file',
     badLink: 'The link is damaged or outdated', mOk: 'OK', mCancel: 'Cancel',
+    tourStart:'Cinema tour · C', savePhoto:'4K photo · P', tourPause:'Pause', tourResume:'Resume',
+    tourPrev:'Previous', tourNext:'Next', tourExit:'Exit', photoRendering:'Saving 4K PNG', photoError:'Capture failed',
+    tourHint:'Choose the route and scene duration in Wallpaper mode settings.',
     wallSettings: 'Wallpaper mode', wallTargets: 'Objects to show', wallDwell: 'Dwell, s', wallOrbit: 'Orbit',
     wallFps: 'FPS limit', wallCount: '{0} of {1}', wallEmpty: 'Keep at least one object',
     chrono: 'Chronometer', stop: 'stop', timeFoot: 'days per second · 5 is normal',
@@ -814,7 +850,7 @@ const I18N = {
     tracking: 'Tracking', nearest: 'Nearest', release: 'Release', keepCenter: 'Keep centered',
     orbits: 'Orbits', labels: 'Body labels', belt: 'Asteroid belt', small: 'Comets & small bodies',
     trojans: 'Jupiter trojans', hilda: 'Hilda family', kuiper: 'Kuiper belt',
-    deep: 'Deep star field', bh: 'Black hole', rings: 'Rings & shadows', night: 'Earth city lights',
+    deep: 'Deep field · nebulae, galaxies and dust', bh: 'Black hole', rings: 'Rings & shadows', night: 'Earth city lights',
     realSky: 'Real sky', consts: 'Constellations', constNames: 'Constellation names',
     sound: 'Ambient', volume: 'Volume',
     exposure: 'Exposure', fov: 'Field of view', bloom: 'Bloom',
@@ -890,10 +926,10 @@ const WALL = PARAMS.has('wall');   // режим обоев: без интерф
 
 // ============================================================ настройки
 const SET = {
-  orbits: true, labels: true, belt: true, rings: true, night: true, small: true, trojans: true, hilda: true, kuiper: true, deep: false, bh: true,
+  orbits: true, labels: true, belt: true, rings: true, night: true, small: true, trojans: true, hilda: true, kuiper: true, deep: true, bh: true,
   phys: true, realSky: true, consts: true, constNames: true,
   engineHud: true, safe: false, simpleRocks: false,
-  wallTargets: ['Солнце', 'Земля', 'Юпитер', 'Сатурн', 'Марс', 'Нептун', 'Уран'],
+  wallTargets: ['Солнце', 'Земля', 'Луна', 'Марс', 'Юпитер', 'Сатурн', 'Уран', 'Нептун'],
   wallDwell: 45, wallOrbit: 0.055, wallFps: 30,
   exposure: 1.0, fov: 0.62, bloom: 0.34, quality: 'auto', renderScale: 1,
 };
@@ -937,7 +973,6 @@ const BODIES = PLANETS.map((p) => ({
   R: radiusOf(p.re),
   axis: [Math.sin(p.tilt * Math.PI / 180), Math.cos(p.tilt * Math.PI / 180), 0],
   rings: p.name === 'Сатурн' ? [1, 1.05, 2.45, 1] : p.name === 'Уран' ? [1, 1.62, 2.02, 2] : [0, 0, 0, 0],
-  rim: p.name === 'Земля' || p.name === 'Нептун' ? 0.05 : p.name === 'Сатурн' ? 0.03 : 0.02,
 }));
 const EARTH_B = BODIES[2], JUPITER_B = BODIES[4], SATURN_B = BODIES[5];
 
@@ -1005,11 +1040,11 @@ const SMALL = [
 const ALL = [
   ...BODIES.map((b, i) => ({ ...b, index: i, pos: [0, 0, 0] })),
   ...MOONS.map((m, i) => ({ ...m, index: 8 + i, kind: 'moon', pos: [0, 0, 0] })),
-  ...SMALL.map((m, i) => ({ ...m, index: 14 + i, pos: [0, 0, 0], axis: [0, 1, 0], rim: 0, flat: 1 })),
+  ...SMALL.map((m, i) => ({ ...m, index: 14 + i, pos: [0, 0, 0], axis: [0, 1, 0], flat: 1 })),
   // телескоп: не сфера, а отдельная сетка (рисуется своим проходом)
-  { name: 'Хаббл', kind: 'satellite', mesh: 'hst', R: 2.4, orbitR: 36.88, phase: 0.9, pos: [0, 0, 0], axis: [0, 1, 0], rim: 0 },
-  { name: 'МКС', kind: 'satellite', mesh: 'iss', R: 2.3, orbitR: 36.24, phase: 3.9, pos: [0, 0, 0], axis: [0, 1, 0], rim: 0 },
-  { name: 'Солнце', kind: 'sun', R: SUN_R, layer: 9, rim: 0, pos: [0, 0, 0], axis: [0, 1, 0] },
+  { name: 'Хаббл', kind: 'satellite', mesh: 'hst', R: 2.4, orbitR: 36.88, phase: 0.9, pos: [0, 0, 0], axis: [0, 1, 0] },
+  { name: 'МКС', kind: 'satellite', mesh: 'iss', R: 2.3, orbitR: 36.24, phase: 3.9, pos: [0, 0, 0], axis: [0, 1, 0] },
+  { name: 'Солнце', kind: 'sun', R: SUN_R, layer: 9, pos: [0, 0, 0], axis: [0, 1, 0] },
 ];
 const SMALL_FROM = 14, SMALL_TO = SMALL_FROM + SMALL.length;
 const SUN_INDEX = ALL.length - 1;
@@ -1165,7 +1200,8 @@ function updateBodies(dtSec) {
     const rg = b.rings || [0, 0, 0, 0];
     bodyData[o + 8] = rg[0]; bodyData[o + 9] = rg[1]; bodyData[o + 10] = rg[2]; bodyData[o + 11] = rg[3];
     bodyData[o + 12] = b.kind === 'sun' ? 1 : (b.flat ? 2 : 0);
-    bodyData[o + 13] = b.rim ?? 0.02;
+    // Облака вращаются непрерывно через границу оборота поверхности.
+    bodyData[o + 13] = b.name === 'Земля' ? (spin * 1.07 + 0.9) % TAU : 0;
     bodyData[o + 14] = spin % TAU;
     // atmosphere code: в шейдере по нему рисуется гало вокруг лимба
     const atmo = b.name === 'Земля' ? 1 : b.name === 'Венера' ? 2 : b.name === 'Титан' ? 3
@@ -1193,13 +1229,11 @@ function updateBodies(dtSec) {
     const p = b.pos, r = b.rAU || 1;
     const l = Math.hypot(p[0], p[1], p[2]) || 1;
     const n = [p[0] / l, p[1] / l, p[2] / l];
-    let vd = [0, 0, 0];
-    if (b.prev) {
-      const vx = p[0] - b.prev[0], vy = p[1] - b.prev[1], vz = p[2] - b.prev[2];
-      const vl = Math.hypot(vx, vy, vz);
-      if (vl > 1e-6) vd = [vx / vl, vy / vl, vz / vl];
-    }
-    b.prev = [p[0], p[1], p[2]];
+    // Касательная орбиты не зависит от шага времени, паузы и перемотки.
+    const prev = kepler(b.el,simDays-0.01);
+    const vd = p.map((v,j) => v-prev[j]);
+    const speed = Math.hypot(...vd) || 1;
+    for (let j=0; j<3; j++) vd[j] /= speed;
     const on = SET.small ? 1 : 0;
     const ionLen = (220 + 1500 / Math.max(r, 0.55)) * b.tail * on;
     const dustLen = ionLen * 0.62;
@@ -1405,13 +1439,15 @@ struct U {
   fwd: vec4f,     // xyz, w экспозиция
   res: vec4f,     // w, h, 1/w, 1/h
   misc: vec4f,    // bloom, зерно, виньетка, флаги
-  sun: vec4f,     // радиус солнца, индекс солнца, число тел, запас
+  sun: vec4f,
+  fx: vec4f,
+  sampleInfo: vec4f, // смещение луча в пикселях, вес истории, время анимации
 };
 struct Body {
   pos: vec4f,     // xyz, радиус (< 0 значит тела нет)
   axis: vec4f,    // xyz ось вращения, w слой текстуры
   ring: vec4f,    // x включены, y внутренний, z внешний (в радиусах), w стиль
-  extra: vec4f,   // x тип (0 карта, 1 солнце, 2 цвет), y кромка, z поворот
+  extra: vec4f,   // x тип (0 карта, 1 солнце, 2 цвет), y поворот облаков, z поворот, w атмосфера
   tint: vec4f,    // цвет для тел без карты
   mat: vec4f,     // x шероховатость, y F0, z сила блика, w маска воды
 };
@@ -1424,6 +1460,10 @@ struct Body {
 @group(0) @binding(6) var<uniform> bodies: array<Body, 40>;
 struct Comet { head: vec4f, ion: vec4f, dust: vec4f, extra: vec4f };
 @group(0) @binding(7) var<uniform> comets: array<Comet, 8>;
+
+@group(0) @binding(8) var terrain: texture_2d<f32>;
+@group(0) @binding(9) var gasNoise: texture_3d<f32>;
+@group(0) @binding(10) var gasSampler: sampler;
 
 const NB: i32 = 40;
 const FAR = 400000.0;   // предел глубины для буфера: дальше только звёзды
@@ -1453,13 +1493,162 @@ fn sphUV(n: vec3f, axis: vec3f, spin: f32) -> vec2f {
   return vec2f(atan2(loc.z, loc.x) / TAU + 0.5 + spin / TAU, acos(clamp(loc.y, -1.0, 1.0)) / PI);
 }
 
+// Карты PDS в одной линейной текстуре. Возвращаем доли радиуса тела.
+// Вертикальный масштаб увеличен для читаемости при общем плане.
+fn terrainHeight(uv: vec2f, moon: bool) -> f32 {
+  let dn = textureSampleLevel(terrain, sampSky, uv, 0.0).rg * 255.0;
+  let lunar = (dn.r-128.0)*96.0/1737400.0*2.4;
+  let martian = (dn.g-70.0)*128.0/3390000.0*3.2;
+  return select(martian,lunar,moon);
+}
+
+fn terrainAt(q: vec3f, b: Body) -> f32 {
+  return terrainHeight(sphUV(normalize(q),b.axis.xyz,b.extra.z),b.axis.w == 8.0);
+}
+
+// В локальных радиусах пересекаем только оболочку между крайними высотами.
+// Возле горизонта проверяем и дальнюю половину, где виден край горы.
+fn terrainHit(ro: vec3f, rd: vec3f, b: Body, strength: f32) -> f32 {
+  let origin = (ro-b.pos.xyz)/b.pos.w;
+  let mid = -dot(origin,rd);
+  let nearest = origin+mid*rd;
+  let d2 = dot(nearest,nearest);
+  let outer = 1.0+0.024*strength;
+  let inner = 1.0-0.017*strength;
+  if (d2 >= outer*outer) { return -1.0; }
+  let span = sqrt(outer*outer-d2);
+  var lo = max(-mid,-span);
+  var end = span;
+  if (d2 < inner*inner) { end = -sqrt(inner*inner-d2); }
+  if (end <= lo) { return -1.0; }
+  let count = select(10,32,d2>0.88);
+  let stepSize = (end-lo)/f32(count);
+  for (var k=0; k<count; k++) {
+    var hi = lo+stepSize;
+    let q = nearest+rd*hi;
+    if (length(q) <= 1.0 + strength*terrainAt(q,b)) {
+      for (var j=0; j<5; j++) {
+        let halfT = (lo+hi)*0.5;
+        let v = nearest+rd*halfT;
+        if (length(v) > 1.0 + strength*terrainAt(v,b)) { lo=halfT; }
+        else { hi=halfT; }
+      }
+      return (mid+hi)*b.pos.w;
+    }
+    lo = hi;
+  }
+  return -1.0;
+}
+
+// Центральные разности по карте с поправкой на длину параллели.
+fn terrainNormal(uv: vec2f, n: vec3f, b: Body, footprint: f32) -> vec3f {
+  let axis = normalize(b.axis.xyz);
+  let tangent = cross(axis,n);
+  let parallel = length(tangent);
+  let east = tangent/max(parallel,0.0001);
+  let south = cross(east,n);
+  let angle = max(1.0,footprint)*TAU/2880.0;
+  let du = vec2f(angle/(TAU*max(0.06,parallel)),0.0);
+  let dv = vec2f(0.0,angle/PI);
+  let moon = b.axis.w == 8.0;
+  let dx = terrainHeight(uv+du,moon)-terrainHeight(uv-du,moon);
+  let dy = terrainHeight(uv+dv,moon)-terrainHeight(uv-dv,moon);
+  return normalize(n-(east*dx+south*dy)/(2.0*angle));
+}
+
+// Ищем препятствия между поверхностью и Солнцем. Шаг растёт с расстоянием.
+// Смещение начала луча подавляет самозатенение на квантованных высотах.
+fn terrainSun(n: vec3f, L: vec3f, b: Body, full: bool) -> f32 {
+  let mu = dot(n,L);
+  if (mu > 0.86 || mu < -0.10) { return 1.0; }
+  let origin = n*(1.00014+terrainAt(n,b));
+  var light = 1.0;
+  var dist = 0.0016;
+  let count = select(7,15,full);
+  for (var k=0; k<count; k++) {
+    let q = origin+dist*L;
+    let h = length(q)-1.0;
+    if (h > 0.024) { break; }
+    let gap = h-terrainAt(q,b);
+    light = min(light,smoothstep(-0.035,0.018,gap/dist));
+    if (light < 0.01) { break; }
+    dist = dist*select(1.58,1.26,full)+0.001;
+  }
+  return mix(0.15,1.0,light);
+}
+
 // ============================================================ чёрная дыра
 ${BH_COMMON}
+
+// Объёмная плотность в ограниченном облаке. Выборки в мировых координатах
+// не привязаны к экрану, поэтому при поворотах детали остаются на месте.
+fn field(p: vec3f) -> f32 {
+  return textureSampleLevel(gasNoise,gasSampler,p/64.0,0.0).r;
+}
+fn nebula(rd: vec3f, center: vec3f, radius: f32, tint: vec3f, full: bool) -> vec4f {
+  let delta = center - u.cam.xyz/1800000.0;
+  let mid = dot(delta,rd);
+  let lateral = rd*mid-delta;
+  let chord = radius*radius-dot(lateral,lateral);
+  if (mid <= 0.0 || chord <= 0.0) { return vec4f(0.0); }
+  let span = sqrt(chord)/radius;
+  let steps = select(5,10,full);
+  let ds = 2.0*span/f32(steps);
+  var trans = 1.0;
+  var emission = vec3f(0.0);
+  for (var k=0; k<steps; k++) {
+    let q = lateral/radius + rd*((f32(k)+0.5)*ds-span);
+    let p = q*3.4+center*13.0;
+    let warp = field(p*0.68);
+    let f = p + vec3f(warp,0.4*warp,-warp)*1.8;
+    var cloud = field(f)*0.53 + field(f*2.35)*0.27 + field(f*5.7)*0.14;
+    if (full) { cloud += 0.06*field(f*14.8); } else { cloud += 0.03; }
+    let envelope = max(0.0,1.0-dot(q,q));
+    let density = smoothstep(0.43,0.79,cloud)*envelope*envelope;
+    let alpha = 1.0-exp(-density*ds*3.1);
+    let veil = smoothstep(0.45,0.70,cloud);
+    let glow = mix(tint,vec3f(0.28,0.58,0.98),smoothstep(0.27,0.75,warp));
+    emission += trans*alpha*glow*(0.012+0.20*veil*veil);
+    trans *= 1.0-alpha;
+  }
+  return vec4f(emission,1.0-trans);
+}
+
+// Наклонный спиральный диск с тёплым ядром и пылевыми прожилками.
+fn spiral(rd: vec3f, center: vec3f, radius: f32, tilt: f32, axis: vec3f) -> vec3f {
+  if (dot(rd,center) < 1.0-radius*radius) { return vec3f(0.0); }
+  let x = normalize(cross(center,axis));
+  let p = vec2f(dot(rd,x),dot(rd,cross(center,x))/tilt)/radius;
+  let r = length(p);
+  if (r >= 1.0) { return vec3f(0.0); }
+  let noise = bhFbm(p*15.0,3);
+  let phase = 2.0*atan2(p.y,p.x+0.00001) + 6.2*log(0.12+r) + noise*1.6;
+  let arms = pow(0.5+0.5*sin(phase),3.0);
+  let disk = (0.12+arms)*exp(-r*3.6)*(1.0-smoothstep(0.65,1.0,r));
+  let dust = smoothstep(0.25,0.72,noise);
+  return vec3f(1.0,0.74,0.48)*exp(-r*19.0)*1.45
+       + vec3f(0.53,0.69,1.0)*disk*(0.19+0.72*dust);
+}
+
+fn deepBackground(dir: vec3f, sky: vec3f, full: bool) -> vec3f {
+  var c = sky;
+  c += spiral(dir,normalize(vec3f(0.42,0.24,-1.0)),0.067,0.51,vec3f(0.3,1,0));
+  c += spiral(dir,normalize(vec3f(-0.88,-0.36,0.38)),0.049,0.76,vec3f(0,1,0));
+  c += spiral(dir,normalize(vec3f(0.7,-0.21,0.85)),0.040,0.31,vec3f(-0.6,1,0));
+  let a = nebula(dir,normalize(vec3f(-0.57,0.15,-1.0)),0.36,vec3f(0.98,0.16,0.32),full);
+  let b = nebula(dir,normalize(vec3f(1.0,-0.32,0.1)),0.41,vec3f(0.13,0.78,0.65),full);
+  let d = nebula(dir,normalize(vec3f(-0.21,0.3,1.0)),0.39,vec3f(0.94,0.39,0.18),full);
+  return c*(1.0-0.64*(a.a+b.a+d.a))+a.rgb+b.rgb+d.rgb;
+}
 
 fn skySample(dir: vec3f, time: f32) -> vec3f {
   let su = atan2(dir.z, dir.x) / TAU + 0.5 + 0.27;
   let sv = acos(clamp(dir.y, -1.0, 1.0)) / PI;
   var c = textureSampleLevel(skyTex, sampSky, vec2f(su, sv), 0.0).rgb * SKY_GAIN;
+  let flags = u32(u.misc.w);
+  if ((flags & 8u) != 0u && (flags & 1024u) == 0u) {
+    c = deepBackground(dir,c,(flags & 512u) == 0u);
+  }
   c += stars(dir, time) * 0.30;
   return c;
 }
@@ -1546,6 +1735,51 @@ fn atmoGlow(code: f32) -> vec4f {
 
 struct Ring { t: f32, col: vec3f, a: f32 };
 
+// Три слоя ледяной пыли. Для каждого пересечения берём плотность
+// по радиусу и пропускание соседнего слоя по направлению к Солнцу.
+fn saturnDust(ro: vec3f, rd: vec3f, b: Body, den: f32, mid: f32) -> Ring {
+  let axis = b.axis.xyz;
+  let width = b.ring.z-b.ring.y;
+  let stepY = 0.003*b.pos.w;
+  var result = Ring(1e30,vec3f(0.0),0.0);
+  let local = ro-b.pos.xyz;
+  let midR = length(local + rd*mid)/b.pos.w;
+  let spread = 0.003/abs(den);
+  if (midR < b.ring.y-spread || midR > b.ring.z+spread) { return result; }
+  for (var j=0; j<3; j++) {
+    let t = mid + (f32(j)-1.0)*stepY/abs(den);
+    if (t <= 0.0) { continue; }
+    let p = local + rd*t;
+    let radial = p-axis*dot(p,axis);
+    let x = (length(radial)/b.pos.w-b.ring.y)/width;
+    if (x <= 0.0 || x >= 1.0) { continue; }
+    let tx = textureSampleLevel(ringTex,samp,vec2f(x,0.5),0.0);
+    let L = normalize(-b.pos.xyz-p);
+    let dl = dot(L,axis);
+    let toward = sign(den*dl);
+    let above = 1.0 - (f32(j)-1.0)*toward;
+    let offset = stepY/max(abs(dl),0.035);
+    let sx = (length(radial + (L-axis*dl)*offset)/b.pos.w-b.ring.y)/width;
+    let shade = textureSampleLevel(ringTex,samp,vec2f(sx,0.5),0.0).a;
+    let direct = exp(-above*shade*0.47);
+    let dist = length(p-L*min(dot(p,L),0.0))/b.pos.w;
+    let shadow = smoothstep(0.98,1.045,dist);
+    let phase = pow(max(dot(rd,L),0.0),4.0);
+    let tint = mix(tx.rgb,vec3f(0.91,0.83,0.72),0.21);
+    let lit = tint*(0.055 + shadow*(0.33+direct*(0.94+phase*1.35)));
+    let weight = select(0.38,1.0,j==1);
+    // Внутри кольца часть плотности представлена отдельными льдинками.
+    let dust = smoothstep(0.012,0.17,t/b.pos.w);
+    let alpha = dust*(1.0-exp(-tx.a*weight*1.6/max(abs(den),0.34)));
+    let contribution = alpha*(1.0-result.a);
+    if (contribution > 0.003) { result.t = min(t,result.t); }
+    result.col += lit*contribution;
+    result.a += contribution;
+  }
+  result.col /= max(result.a,0.001);
+  return result;
+}
+
 fn ringAt(ro: vec3f, rd: vec3f, i: i32) -> Ring {
   var o: Ring;
   o.t = 1e30; o.a = 0.0; o.col = vec3f(0.0);
@@ -1555,6 +1789,9 @@ fn ringAt(ro: vec3f, rd: vec3f, i: i32) -> Ring {
   let den = dot(rd, RN);
   if (abs(den) < 1e-5) { return o; }
   let t = dot(b.pos.xyz - ro, RN) / den;
+  if (b.ring.w < 1.5 && (u32(u.misc.w) & 512u) == 0u) {
+    return saturnDust(ro,rd,b,den,t);
+  }
   if (t <= 0.0) { return o; }
   let p = ro + rd * t;
   let rel = p - b.pos.xyz;
@@ -1597,17 +1834,139 @@ fn ringAt(ro: vec3f, rd: vec3f, i: i32) -> Ring {
   return o;
 }
 
+fn cloudPoint(n: vec3f, dir: vec3f) -> vec3f {
+  let mu = max(dot(n, dir), 0.0);
+  // Высота слоя около 0.25% радиуса Земли.
+  return normalize(n + dir * (sqrt(mu * mu + 0.005) - mu));
+}
+
+fn cloudCover(n: vec3f, axis: vec3f, spin: f32, lod: f32) -> f32 {
+  let density = textureSampleLevel(maps, sampSky, sphUV(n, axis, spin), 11u, lod).r;
+  return min(0.95, density * 1.45);
+}
+
+// Шум в координатах сферы: без шва на меридиане и сжатия у полюсов.
+fn plasma(p: vec3f) -> f32 {
+  let i = floor(p);
+  let f = smoothstep(vec3f(0.0), vec3f(1.0), fract(p));
+  let a = mix(h31(i), h31(i + vec3f(1,0,0)), f.x);
+  let b = mix(h31(i + vec3f(0,1,0)), h31(i + vec3f(1,1,0)), f.x);
+  let c = mix(h31(i + vec3f(0,0,1)), h31(i + vec3f(1,0,1)), f.x);
+  let d = mix(h31(i + vec3f(0,1,1)), h31(i + vec3f(1,1,1)), f.x);
+  return mix(mix(a,b,f.y), mix(c,d,f.y), f.z);
+}
+
+// Приближение однократного рассеяния. Длина пути в тонком слое
+// растёт к горизонту, взвесь сильнее рассеивает свет вперёд.
+fn airLight(code: f32, sun: f32, angle: f32, path: f32) -> vec3f {
+  let air = atmoGlow(code);
+  let rayleigh = 0.75 * (1.0 + angle * angle);
+  let g = 0.72;
+  let mie = (1.0 - g*g) / pow(max(1.0 + g*g - 2.0*g*angle, 0.01), 1.5);
+  let twilight = smoothstep(-0.19, 0.10, sun);
+  let sunset = (1.0 - smoothstep(-0.04, 0.19, sun)) * select(0.28, 0.94, code < 1.5);
+  let sky = mix(air.rgb * air.rgb, vec3f(1.0,0.28,0.065), sunset);
+  return air.w * path * twilight * (sky * rayleigh * 0.68 + vec3f(1.0,0.81,0.59) * mie * 0.053);
+}
+
+// Карта Юпитера 2K. Широтные течения сдвигают полосы, но не растягивают
+// их бесконечно. Вихри заданы в локальных координатах эллипсов на карте.
+fn jovianVortex(uv: vec2f, center: vec2f, size: vec2f, speed: f32) -> vec2f {
+  let q = (uv - center) / size;
+  let r = length(q);
+  if (r >= 1.0) { return uv; }
+  let angle = speed * (1.0 - smoothstep(0.18, 1.0, r));
+  let c = cos(angle);
+  let s = sin(angle);
+  return center + size * vec2f(c*q.x - s*q.y, s*q.x + c*q.y);
+}
+
+const RED_SPOT = vec2f(0.368,0.615);
+fn jovianUV(uv: vec2f, t: f32, detail: f32) -> vec2f {
+  let lat = uv.y - 0.5;
+  let jets = sin(lat*73.0) + 0.36*sin(lat*151.0);
+  let drift = (0.008*jets*sin(t*0.19) + 0.003*sin(lat*35.0+t*0.31)) * detail;
+  let spot = RED_SPOT;
+  let dist = length((vec2f(fract(uv.x),uv.y)-spot)/vec2f(0.052,0.058));
+  var p = vec2f(fract(uv.x + drift*smoothstep(0.6,1.3,dist)),uv.y);
+  let turn = sin(t*0.47)*detail;
+  p = jovianVortex(p,spot,vec2f(0.046,0.048),-0.65*turn);
+  p = jovianVortex(p,vec2f(0.537,0.63),vec2f(0.023,0.028),1.25*turn);
+  p = jovianVortex(p,vec2f(0.228,0.431),vec2f(0.037,0.033),1.1*turn);
+  return p;
+}
+
+// Светящиеся складки в полярных овалах, привязанные к долготе планеты.
+fn aurora(n: vec3f, b: Body, sun: f32, t: f32) -> vec3f {
+  let pole = abs(dot(n,b.axis.xyz));
+  if (pole < 0.80 || pole >= 0.996 || sun > 0.04) { return vec3f(0.0); }
+  let lon = sphUV(n,b.axis.xyz,b.extra.z).x * TAU;
+  let arc = vec3f(cos(lon),sin(lon),sign(dot(n,b.axis.xyz)));
+  let wave = plasma(arc*4.0 + t*0.18);
+  let band = pole - (0.925 + 0.025*sin(lon*3.0+t*0.29) + 0.055*(wave-0.5));
+  let rays = plasma(arc*47.0 + t*0.5);
+  let curtain = exp(-abs(band)*111.0) * (0.22+1.35*rays);
+  let top = exp(-abs(band-0.018)*75.0);
+  let night = 1.0 - smoothstep(-0.45,0.04,sun);
+  let fade = (1.0-smoothstep(0.962,0.996,pole)) * smoothstep(0.80,0.86,pole);
+  return fade * night * (vec3f(0.035,0.63,0.35)*curtain + vec3f(0.16,0.04,0.36)*top*rays);
+}
+
+// Короткие локальные вспышки в плотных облаках. Сетка трёхмерная,
+// поэтому при вращении нет шва на нулевом меридиане.
+fn lightning(n: vec3f, density: f32, t: f32) -> vec3f {
+  if (t == 0.0 || density < 0.18) { return vec3f(0.0); }
+  let p = n*12.0;
+  let seed = h31(floor(p));
+  let phase = fract(t*0.14 + seed)*7.143;
+  let pulse = exp(-abs(phase-0.26)*18.0) + 0.56*exp(-abs(phase-0.49)*23.0);
+  let d = fract(p) - 0.5;
+  return vec3f(0.48,0.66,1.0)*pulse*density*exp(-dot(d,d)*19.0);
+}
+
+// Интегрируем плотность от верхней границы облаков к поверхности.
+// Точки на луче имеют разный параллакс, особенно у горизонта.
+fn cloudVolume(n: vec3f, v: vec3f, b: Body, lod: f32, t: f32) -> vec2f {
+  let mu = max(dot(n,v),0.0);
+  var transmission = 1.0;
+  var light = 0.0;
+  for (var k=0; k<5; k++) {
+    let h = 0.9 - f32(k)*0.2;
+    let pos = n + v*(sqrt(mu*mu+0.009*h)-mu);
+    let coverage = cloudCover(normalize(pos), b.axis.xyz, b.extra.y, lod);
+    let noise = plasma(pos*136.0 + vec3f(0.0,t*0.09,0.0));
+    let density = coverage * smoothstep(0.03,0.55,coverage + 0.38*(noise-h));
+    let opacity = 1.0-exp(-density*0.55/max(mu,0.48));
+    light += transmission*opacity*(0.62+0.61*h);
+    transmission *= 1.0-opacity;
+  }
+  return vec2f(1.0-transmission, light);
+}
+
 fn shade(i: i32, p: vec3f, rd: vec3f) -> vec3f {
   let b = bodies[i];
   let n = normalize(p - b.pos.xyz);
   let kind = b.extra.x;
   if (kind > 0.5 && kind < 1.5) {
-    // Солнце: самосветящаяся карта + небольшое усиление к центру диска
     let mu = max(dot(n, -rd), 0.0);
-    return textureSampleLevel(maps, samp, sphUV(n, b.axis.xyz, b.extra.z), u32(b.axis.w), 0.0).rgb
-      * (1.9 + 1.1 * mu);
+    let radiusPx = b.pos.w * u.res.y / (2.0 * u.up.w * max(length(u.cam.xyz), 1.0));
+    let lod = max(0.0, log2(326.0 / max(radiusPx, 1.0)));
+    let base = textureSampleLevel(maps, sampSky, sphUV(n, b.axis.xyz, b.extra.z), u32(b.axis.w), lod).rgb;
+    var glow = 1.0;
+    if (radiusPx > 20.0 && (u32(u.misc.w) & 1024u) == 0u) {
+      let t = u.sampleInfo.w;
+      let flow = plasma(n * 13.0 + vec3f(0.0, t * 0.16, 0.0));
+      let cells = plasma(n * 68.0 + flow * 2.4 + t * 0.32);
+      glow += (flow - 0.5) * 0.55 * smoothstep(20.0,70.0,radiusPx)
+            + (cells - 0.5) * 0.95 * smoothstep(55.0,160.0,radiusPx);
+      if ((u32(u.misc.w) & 512u) == 0u && radiusPx > 160.0) {
+        glow += (plasma(n * 215.0 + cells + t * 0.55) - 0.5) * 0.65 * smoothstep(160.0,380.0,radiusPx);
+      }
+    }
+    return base * vec3f(1.0, 0.92, 0.8) * (1.35 + 2.1 * mu) * glow;
   }
   let L = normalize(-p);
+  let sunDist = length(p);
   // тени: другое тело закрывает Солнце (затмения, транзиты лун)
   var shadow = 1.0;
   for (var j = 0; j < 16; j++) {
@@ -1617,38 +1976,78 @@ fn shade(i: i32, p: vec3f, rd: vec3f) -> vec3f {
     let oc = e.pos.xyz - p;
     if (dot(oc, oc) > 2250000.0) { continue; }   // дальше 1500 тень не достаёт
     let tca = dot(oc, L);
-    if (tca <= 0.0 || tca > length(p)) { continue; }
+    if (tca <= 0.0 || tca >= sunDist) { continue; }
     let d2 = dot(oc, oc) - tca * tca;
     let rr = e.pos.w;
-    if (d2 < rr * rr * 1.32) {
-      shadow = min(shadow, smoothstep(rr * 0.96, rr * 1.15, sqrt(d2)));
+    // Проекция диска Солнца на расстоянии затмевающего тела.
+    // Малая луна может перекрыть лишь часть видимой площади Солнца.
+    let radius = u.sun.x * tca / sunDist;
+    let outer = rr + radius;
+    if (d2 < outer * outer) {
+      let coverage = min(1.0, rr * rr / max(radius * radius, 1e-6));
+      let edge = smoothstep(abs(rr - radius), outer, sqrt(max(d2, 0.0)));
+      shadow = min(shadow, 1.0 - coverage * (1.0 - edge));
     }
   }
-  let uv = sphUV(n, b.axis.xyz, b.extra.z);
+  var uv = sphUV(n, b.axis.xyz, b.extra.z);
+  // Один тексель карты по экватору в проекции на экран.
+  let footprint = 652.0 * u.up.w * length(p - u.cam.xyz) / (u.res.y * b.pos.w);
+  let lod = max(0.0, log2(max(footprint, 0.001)));
+  let flags = u32(u.misc.w);
+  let detail = 1.0-smoothstep(2.5,4.5,lod);
+  let weather = (flags & 1024u) == 0u && detail > 0.0;
+  let t = u.sampleInfo.w;
+  if (i == 4 && weather) { uv = jovianUV(uv,t,detail); }
   var alb: vec3f;
   if (kind > 1.5) {
     alb = b.tint.rgb;
   } else {
     // sampSky: по U текстура должна заворачиваться, иначе на шве получается смаз
-    alb = textureSampleLevel(maps, sampSky, uv, u32(b.axis.w), 0.0).rgb;
+    alb = textureSampleLevel(maps, sampSky, uv, u32(b.axis.w), lod).rgb;
+    if (i == 4 && weather) {
+      // Вращаем ядро отдельно, чтобы края вихря не закручивались со временем.
+      let size = vec2f(0.030,0.033);
+      let q = (uv-RED_SPOT)/size;
+      let r = length(q);
+      if (r < 1.0) {
+        let angle = -0.55*t;
+        let core = RED_SPOT + size*vec2f(dot(q,vec2f(cos(angle),-sin(angle))),
+                                         dot(q,vec2f(sin(angle),cos(angle))));
+        let swirl = textureSampleLevel(maps,sampSky,core,4u,lod).rgb;
+        let mask = detail*(1.0-smoothstep(0.4,1.0,r));
+        alb = mix(alb,swirl*vec3f(1.04,0.55,0.43),mask);
+      }
+    }
     alb = pow(alb, vec3f(1.15)) * 1.05;
   }
   // мягкий рельеф: градиент альбедо как карта высот, нормаль чуть отклоняется
   var nrm = n;
-  if (kind < 0.5 && b.mat.x < 0.9) {
+  var bounce = 0.0;
+  if (i == 3 || i == 8) {
+    let strength = 1.0-smoothstep(3.0,12.0,footprint);
+    if (strength > 0.0) {
+      nrm = normalize(mix(n,terrainNormal(uv,n,b,footprint),strength));
+      if ((flags & 1024u) == 0u && shadow > 0.01) {
+        let visible = mix(1.0,terrainSun(n,L,b,(flags & 512u) == 0u),strength);
+        // Слабый отражённый свет склонов внутри кратеров.
+        bounce = shadow * (1.0-visible) * select(0.045,0.10,i == 3);
+        shadow *= visible;
+      }
+    }
+  } else if (kind < 0.5 && b.mat.x < 0.9) {
     let du = 0.0008;
     let dv = 0.0012;
-    let hx1 = textureSampleLevel(maps, sampSky, uv + vec2f(du, 0.0), u32(b.axis.w), 0.0).r;
-    let hx0 = textureSampleLevel(maps, sampSky, uv - vec2f(du, 0.0), u32(b.axis.w), 0.0).r;
-    let hy1 = textureSampleLevel(maps, sampSky, uv + vec2f(0.0, dv), u32(b.axis.w), 0.0).r;
-    let hy0 = textureSampleLevel(maps, sampSky, uv - vec2f(0.0, dv), u32(b.axis.w), 0.0).r;
+    let hx1 = textureSampleLevel(maps, sampSky, uv + vec2f(du, 0.0), u32(b.axis.w), lod).r;
+    let hx0 = textureSampleLevel(maps, sampSky, uv - vec2f(du, 0.0), u32(b.axis.w), lod).r;
+    let hy1 = textureSampleLevel(maps, sampSky, uv + vec2f(0.0, dv), u32(b.axis.w), lod).r;
+    let hy0 = textureSampleLevel(maps, sampSky, uv - vec2f(0.0, dv), u32(b.axis.w), lod).r;
     let ax = normalize(b.axis.xyz);
-    var east = cross(n, ax);
-    let el = length(east);
-    if (el > 1e-3) { east = east / el; } else { east = vec3f(1.0, 0.0, 0.0); }
-    let north = normalize(cross(ax, east));
-    let fres = clamp(dot(n, -rd), 0.0, 1.0);
-    nrm = normalize(n - (east * (hx1 - hx0) + north * (hy1 - hy0)) * 2.0 * (0.15 + 0.85 * fres));
+    // Касательные в направлениях роста U и V карты sphUV.
+    let tangent = cross(ax, n);
+    let east = tangent / max(length(tangent), 0.001);
+    let south = cross(east, n);
+    let relief = smoothstep(0.0, 0.35, dot(n, -rd));
+    nrm = normalize(n - (east * (hx1 - hx0) + south * (hy1 - hy0)) * relief);
   }
   let ndl = dot(nrm, L);
   // PBR: ламберт + GGX со Шликом; блик гасится маской воды у Земли
@@ -1669,13 +2068,12 @@ fn shade(i: i32, p: vec3f, rd: vec3f) -> vec3f {
   let spec = D * G * F / max(4.0 * nv * nl, 1e-4);
   let water = smoothstep(0.02, 0.12, alb.b - alb.r);
   let specK = b.mat.z * mix(1.0, water, b.mat.w);
-  let lit = smoothstep(-0.12, 0.34, ndl);
-  var col = alb * (0.006 + 1.35 * lit * shadow) + vec3f(spec * specK * nl * shadow);
-  // затемнение к краю диска
-  col *= 0.58 + 0.42 * pow(max(dot(n, -rd), 0.0), 0.32);
-  // тонкая атмосферная кромка, сильнее у планет с атмосферой
-  let rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
-  col += vec3f(0.42, 0.58, 1.0) * rim * (0.15 + 0.85 * lit) * b.extra.y;
+  // Геометрический горизонт ограничивает свет даже на крутом рельефе.
+  let sun = dot(n, L);
+  let day = smoothstep(-0.07, 0.12, sun);
+  let diffuse = day * (0.12 + 0.88 * sqrt(nl));
+  var col = alb * (0.006 + bounce*day + 1.55 * diffuse * shadow)
+          + vec3f(spec * specK * nl * day * shadow);
   // тень колец на диске планеты
   if (b.ring.x > 0.5 && (u32(u.misc.w + 0.5) & 4u) != 0u) {
     let RN = normalize(b.axis.xyz);
@@ -1695,14 +2093,35 @@ fn shade(i: i32, p: vec3f, rd: vec3f) -> vec3f {
   }
   // Земля: облака над поверхностью и огни городов на ночной стороне
   if (i == 2) {
-    let cuv = sphUV(n, b.axis.xyz, b.extra.z * 1.07 + 0.9);
-    let ctex = textureSampleLevel(maps, sampSky, cuv, 11u, 0.0).rgb;
-    let cm = clamp(max(ctex.r, max(ctex.g, ctex.b)) * 1.5, 0.0, 1.0);
-    col = mix(col, col * 0.55 + vec3f(0.92, 0.95, 1.0) * (0.02 + 0.95 * lit), cm * 0.75);
+    // Пересечения лучей к наблюдателю и к Солнцу со сферой облаков.
+    let cloudN = cloudPoint(n, V);
+    let cm = cloudCover(cloudN, b.axis.xyz, b.extra.y, lod);
+    let cloudShadow = cloudCover(cloudPoint(n, L), b.axis.xyz, b.extra.y, lod);
+    col *= 1.0 - 0.52 * cloudShadow * day;
     if ((u32(u.misc.w + 0.5) & 2u) != 0u) {
-      let nl = textureSampleLevel(maps, sampSky, sphUV(n, b.axis.xyz, b.extra.z), 10u, 0.0).rgb;
-      col += nl * (1.0 - lit) * (1.0 - cm) * 0.85;
+      let lights = textureSampleLevel(maps, sampSky, uv, 10u, lod).rgb;
+      col += lights * (1.0 - smoothstep(-0.18, 0.04, sun)) * 0.85;
     }
+    let elevation = dot(cloudN, L);
+    let cloudLight = smoothstep(-0.09, 0.06, elevation) * shadow;
+    let warmth = 1.0 - smoothstep(0.0, 0.22, elevation);
+    let tint = mix(vec3f(0.94, 0.97, 1.0), vec3f(1.0, 0.53, 0.28), warmth);
+    var cloud = vec2f(cm);
+    if (weather && (flags & 512u) == 0u && lod < 2.5) {
+      cloud = mix(cloud,cloudVolume(n,V,b,lod,t),1.0-smoothstep(1.0,2.5,lod));
+    }
+    col = col*(1.0-cloud.x) + tint*(0.005*cloud.x + cloudLight*(0.22 + sqrt(max(elevation,0.0)))*cloud.y);
+    if (weather && sun < 0.04) {
+      col += detail*aurora(n,b,sun,t);
+      if ((flags & 512u) == 0u && sun < -0.05) {
+        col += detail*lightning(cloudN,cloud.x,t);
+      }
+    }
+  }
+  if (b.extra.w > 0.5) {
+    let mu = max(dot(n,V), 0.0);
+    let path = 0.016 / (mu * mu + 0.016);
+    col += airLight(b.extra.w, sun, dot(rd,L), path) * shadow;
   }
   return col;
 }
@@ -1712,10 +2131,77 @@ fn shade(i: i32, p: vec3f, rd: vec3f) -> vec3f {
   return vec4f(p, 0.0, 1.0);
 }
 
+// Льдинки на круговых орбитах. Все вершины экземпляра используют один
+// seed, поэтому распределение не меняется при движении камеры.
+struct IceVertex {
+  @builtin(position) pos: vec4f,
+  @location(0) uv: vec2f,
+  @location(1) light: vec3f,
+  @location(2) tint: vec3f,
+  @location(3) @interpolate(flat) shape: vec2f,
+};
+
+@vertex fn iceVS(@builtin(vertex_index) vi:u32, @builtin(instance_index) id:u32) -> IceVertex {
+  let sat = bodies[5];
+  let rnd = h33(vec3f(f32(id),17.0,4.0));
+  let r = mix(sat.ring.y,sat.ring.z,rnd.x);
+  let a = TAU*rnd.y + u.sampleInfo.w*0.072/(r*sqrt(r));
+  let axis = sat.axis.xyz;
+  let right = normalize(cross(axis,vec3f(0,0,1)));
+  let tangent = cross(axis,right);
+  let offset = sat.pos.w*(r*(cos(a)*right + sin(a)*tangent) + axis*(rnd.z-0.5)*0.019);
+  let rel = sat.pos.xyz-u.cam.xyz + offset;
+  let z = dot(rel,u.fwd.xyz);
+  var out: IceVertex;
+  out.pos = vec4f(2,2,2,1);
+  if (z < 0.35 || z > sat.pos.w*2.5) { return out; }
+  let tx = textureSampleLevel(ringTex,samp,vec2f(rnd.x,0.5),0.0);
+  let seed = h33(rnd*122.0);
+  if (tx.a < seed.x*0.74) { return out; }
+  let fade = 1.0-smoothstep(0.7,2.5,length(rel)/sat.pos.w);
+  if (fade <= 0.0) { return out; }
+  let radius = sat.pos.w*(0.00055 + 0.0025*pow(seed.y,4.0))*fade;
+  let corners = array<vec2f,6>(vec2f(-1,-1),vec2f(1,-1),vec2f(-1,1),vec2f(-1,1),vec2f(1,-1),vec2f(1,1));
+  let q = corners[vi];
+  let xy = vec2f(dot(rel,u.right.xyz),dot(rel,u.up.xyz)) + q*radius*vec2f(1.0,0.6+0.4*seed.z);
+  out.pos = vec4f(xy/(z*vec2f(u.right.w,u.up.w)),length(rel)/FAR,1.0);
+  let L = normalize(-sat.pos.xyz-offset);
+  out.light = vec3f(dot(L,u.right.xyz),dot(L,u.up.xyz),-dot(L,u.fwd.xyz));
+  let shadow = smoothstep(0.98,1.04,length(offset-L*min(0.0,dot(offset,L)))/sat.pos.w);
+  out.tint = mix(tx.rgb,vec3f(0.77,0.84,0.94),0.52)*(0.08+shadow*1.65);
+  out.uv = q;
+  out.shape = vec2f(seed.x + seed.y, radius*u.res.y/(2.0*z*u.up.w));
+  return out;
+}
+
+@fragment fn iceFS(v: IceVertex) -> @location(0) vec4f {
+  let r2 = dot(v.uv,v.uv);
+  if (r2 > 1.0) { discard; }
+  var n = vec3f(v.uv,sqrt(1.0-r2));
+  // Для крупных частиц срезаем сферу наклонными плоскостями.
+  if (v.shape.y > 1.5) {
+    var height = n.z;
+    let seed = v.shape.x;
+    for (var k=0; k<9; k++) {
+      let rnd = h33(vec3f(f32(k),seed,8.0));
+      let angle = f32(k)*2.4 + seed*TAU + rnd.x*0.45;
+      let face = normalize(vec3f(cos(angle),sin(angle),0.16+rnd.y*1.3));
+      let z = (0.57+0.32*rnd.z-dot(face.xy,v.uv))/face.z;
+      if (z < height) { height = z; n = face; }
+    }
+    if (height < 0.0) { discard; }
+    let grain = h33(floor(vec3f(v.uv,height)*42.0)) - 0.5;
+    n = normalize(n + grain*0.25);
+  }
+  let diffuse = max(0.0,dot(n,v.light));
+  let gloss = pow(max(0.0,dot(reflect(-v.light,n),vec3f(0,0,1))),24.0);
+  return vec4f(v.tint*(0.13+diffuse+gloss*1.8),1.0);
+}
+
 struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
 
 @fragment fn fs(@builtin(position) fp: vec4f) -> FragOut {
-  let uv = fp.xy * u.res.zw;
+  let uv = (fp.xy + u.sampleInfo.xy) * u.res.zw;
   let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
   let ro = u.cam.xyz;
   let time = u.cam.w;
@@ -1738,15 +2224,22 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
   for (var i = 0; i < NB; i++) {
     let b = bodies[i];
     if (b.pos.w <= 0.0) { continue; }
-    let t = hitSphere(ro, rd, b.pos.xyz, b.pos.w);
+    var t = hitSphere(ro, rd, b.pos.xyz, b.pos.w);
+    if ((i == 3 || i == 8) && (flags & 512u) == 0u) {
+      let radiusPx = b.pos.w*u.res.y/(2.0*u.up.w*max(length(ro-b.pos.xyz),0.001));
+      if (radiusPx > 55.0) {
+        t = terrainHit(ro,rd,b,smoothstep(55.0,155.0,radiusPx));
+      }
+    }
     if (t > 0.0 && t < tP) { tP = t; iP = i; }
   }
   // ближайшие кольца
   var tR = 1e30;
+  var nearestRing: Ring;
   var rIdx = -1;
   for (var i = 0; i < NB; i++) {
     let rr = ringAt(ro, rd, i);
-    if (rr.a > 0.0 && rr.t < tR) { tR = rr.t; rIdx = i; }
+    if (rr.a > 0.0 && rr.t < tR) { tR = rr.t; rIdx = i; nearestRing = rr; }
   }
 
   // ближе — значит рисуется последним: сначала дальнее, на него — ближнее
@@ -1756,7 +2249,7 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
     depthT = tP;
   } else if (rIdx >= 0) {
     if (iP >= 0) { col = shade(iP, ro + rd * tP, rd); depthT = tP; }  // планета позади колец
-    let rr = ringAt(ro, rd, rIdx);
+    let rr = nearestRing;
     col = mix(col, rr.col, rr.a);
     if (rr.t < depthT) { depthT = rr.t; }
   }
@@ -1776,17 +2269,18 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
     let d2h = dot(oc, oc) - tca * tca;
     let R = b.pos.w;
     let R2 = R * R;
-    if (d2h <= R2 || d2h >= R2 * 1.6) { continue; }
+    // Впадины на Марсе могут опускать видимый край ниже опорной сферы.
+    if (iP == i || d2h >= R2 * 1.6 || (d2h <= R2 && i != 3)) { continue; }
     if (tca > tP) { continue; }   // перед атмосферой стоит другое тело
-    let dh = sqrt(d2h) - R;
-    let k = exp(-dh / (R * 0.035 + 0.5));
-    let ac = atmoGlow(code);
-    // гало светится только на дневной стороне лимба
+    let dh = sqrt(max(d2h,R2)) - R;
     let cp = ro + rd * tca;
     let uout = normalize(cp - b.pos.xyz);
-    let sunL = max(dot(uout, normalize(-b.pos.xyz)), 0.0);
-    let ga = k * ac.w * 0.95 * (0.12 + 0.88 * sunL);
-    col += ac.rgb * ga;
+    let light = normalize(-cp);
+    let sunL = dot(uout, light);
+    let density = exp(-dh / (R * 0.012));
+    let scatter = airLight(code, sunL, dot(rd, light), density);
+    col += scatter;
+    let ga = max(scatter.r, max(scatter.g, scatter.b));
     if (bhOn && ga > 0.002) { fxDepth = min(fxDepth, tca); }
   }
 
@@ -1807,7 +2301,18 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
         let t = clamp(dot(ndc - a, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0);
         let d = length(ndc - (a + ab * t));
         let w = 0.004 + t * 0.020;
-        let g = exp(-d * d / (w * w)) * pow(1.0 - t, 1.6) * c.ion.w;
+        var g = exp(-d*d/(w*w))*pow(1.0-t,1.6)*c.ion.w;
+        if (d < 4.0*w && t > 0.0 && t < 1.0 && (flags & 1024u) == 0u) {
+          let dir = ab / max(length(ab),0.0001);
+          let side = dot(ndc-a,vec2f(-dir.y,dir.x))/w;
+          let phase = t*27.0 - u.sampleInfo.w*1.6 + f32(i)*5.0;
+          let width = smoothstep(0.0,0.07,t);
+          let drift = (0.34*sin(phase)+0.16*sin(phase*2.7))*width;
+          let jet = exp(-pow(abs(side-drift)*3.2,2.0));
+          let split = exp(-pow(abs(side+drift+0.74*width)*4.0,2.0));
+          let pulse = 0.68+0.32*sin(phase*1.9);
+          g = g*0.55 + (jet+0.65*split)*pulse*c.ion.w*pow(1.0-t,1.4)*smoothstep(0.0,0.016,t);
+        }
         // точка хвоста за планетой не светит
         let pw = mix(c.head.xyz, c.ion.xyz, t);
         let td = length(pw - ro);
@@ -1826,7 +2331,8 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
         let t = clamp(dot(ndc - a, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0);
         let d = length(ndc - (a + ab * t));
         let w = 0.010 + t * 0.045;
-        let g = exp(-d * d / (w * w)) * pow(1.0 - t, 1.8) * c.dust.w;
+        let stream = 0.86 + 0.14*cos(7.5*d/w + t*8.0-u.sampleInfo.w*0.4);
+        let g = exp(-d*d/(w*w))*pow(1.0-t,1.8)*c.dust.w*stream;
         let pw = mix(c.head.xyz, c.dust.xyz, t);
         let td = length(pw - ro);
         if (td <= depthT) {
@@ -1854,7 +2360,23 @@ struct FragOut { @location(0) color: vec4f, @builtin(frag_depth) depth: f32 };
     let d = max(ang - sunAng, 0.0);
     // ширина ореола привязана к угловому размеру солнца: вдали оно гаснет вместе с диском
     let wHalo = sunAng * 1.0 + 0.0025;
-    let halo = exp(-d / wHalo) * 0.35 + exp(-d / (wHalo * 4.0)) * 0.035;
+    var halo = exp(-d / wHalo) * 0.19 + exp(-d / (wHalo * 4.0)) * 0.023;
+    // Радиальные волокна и дуги протуберанцев в плоскости небесной сферы.
+    let h = d / sunAng;
+    if (iP < 0 && h < 1.8 && (flags & 1024u) == 0u) {
+      let axis = toSun / dSun;
+      let limb = normalize(rd - axis * dot(rd,axis));
+      let t = u.sampleInfo.w;
+      let flow = plasma(limb * 7.0 + t * 0.055);
+      let filament = plasma(limb * 49.0 + flow * 3.0 - h * 2.0 + t * 0.21);
+      let rays = exp(-h * (8.0 - 4.0 * flow)) * (0.12 + 0.84 * flow * filament);
+      halo += rays * (1.0 - smoothstep(1.1, 1.8, h));
+      if (h < 0.32 && (flags & 512u) == 0u) {
+        let arc = 0.26 * smoothstep(0.51, 0.92, flow) * (0.8 + 0.2 * sin(t + flow * 13.0));
+        let arch = exp(-abs(h - arc) * 83.0) * smoothstep(0.01, 0.05, arc);
+        col += vec3f(1.0,0.18,0.035) * (arch * (0.4 + filament) + exp(-h*46.0));
+      }
+    }
     col += vec3f(1.0, 0.93, 0.80) * halo;
     // яркая часть ореола — физическое свечение на глубине Солнца, не фон
     if (bhOn && halo > 0.05) { fxDepth = min(fxDepth, dSun); }
@@ -1945,12 +2467,90 @@ fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(src, samp, uv, 0.0).rgb; 
 }`;
 
 // ============================================================ финальный композит
+// Одна рабочая группа замеряет HDR до bloom. Адаптация остаётся на GPU.
+const METER = /* wgsl */`
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> gain: f32;
+@group(0) @binding(2) var<uniform> camera: array<vec4f, 8>;
+var<workgroup> light: array<f32,256>;
+@compute @workgroup_size(16,16)
+fn meter(@builtin(local_invocation_index) i:u32, @builtin(local_invocation_id) id:vec3u) {
+  let uv = (vec2f(id.xy) + 0.5) / 16.0;
+  let p = vec2i(uv * vec2f(textureDimensions(src)));
+  let y = dot(textureLoad(src,p,0).rgb, vec3f(0.2126,0.7152,0.0722));
+  light[i] = log2(1.0 + 8.0 * clamp(y,0.0,6.0));
+  for (var stride=128u; stride>0u; stride >>= 1u) {
+    workgroupBarrier();
+    if (i < stride) { light[i] += light[i+stride]; }
+  }
+  if (i == 0u) {
+    let desired = clamp(1.16 / (1.0 + 0.47 * light[0] / 256.0), 0.48, 1.14);
+    let rate = select(1.35, 4.0, desired < gain);
+    gain = select(mix(gain,desired,1.0-exp(-camera[7].w*rate)), desired, gain == 0.0);
+  }
+}`;
+
+// История хранит линейный HDR и расстояние в альфа-канале.
+// Проекция в предыдущую камеру компенсирует полёт и повороты.
+const RESOLVE = /* wgsl */`
+struct Camera { pos:vec4f, right:vec4f, up:vec4f, fwd:vec4f };
+struct Frame { cam:Camera, res:vec4f, misc:vec4f, sun:vec4f, fx:vec4f, info:vec4f, prev:Camera };
+@group(0) @binding(0) var<uniform> frame:Frame;
+@group(0) @binding(1) var src:texture_2d<f32>;
+@group(0) @binding(2) var depth:texture_depth_2d;
+@group(0) @binding(3) var history:texture_2d<f32>;
+@group(0) @binding(4) var linearSampler:sampler;
+@vertex fn vs(@builtin(vertex_index) i:u32) -> @builtin(position) vec4f {
+  return vec4f(vec2f(f32((i<<1u)&2u),f32(i&2u))*2.0-1.0,0.0,1.0);
+}
+fn pixel(p:vec2i) -> vec3f {
+  return textureLoad(src,clamp(p,vec2i(0),vec2i(frame.res.xy)-1),0).rgb;
+}
+@fragment fn resolve(@builtin(position) fp:vec4f) -> @location(0) vec4f {
+  let p = vec2i(fp.xy);
+  let uv = fp.xy * frame.res.zw;
+  let z = textureLoad(depth,p,0);
+  let c = pixel(p);
+  let current = vec4f(c,z);
+  if (frame.info.z == 0.0) { return current; }
+  let ndc = (uv - 0.5) * vec2f(2,-2);
+  let cam = frame.cam;
+  let prev = frame.prev;
+  let ray = normalize(cam.fwd.xyz + cam.right.xyz*cam.right.w*ndc.x + cam.up.xyz*cam.up.w*ndc.y);
+  let delta = select(cam.pos.xyz-prev.pos.xyz,vec3f(0),z>=1.0);
+  let rel = ray * (400000.0*z) + delta;
+  let front = dot(rel,prev.fwd.xyz);
+  if (front <= 0.0) { return current; }
+  let oldUV = 0.5 + vec2f(0.5,-0.5) * vec2f(dot(rel,prev.right.xyz)/prev.right.w,dot(rel,prev.up.xyz)/prev.up.w) / front;
+  if (any(abs(oldUV-0.5)>vec2f(0.5))) { return current; }
+  let old = textureSampleLevel(history,linearSampler,oldUV,0.0);
+  let expected = length(rel)/400000.0;
+  // У неподвижного силуэта соседние выборки чередуют фон и поверхность.
+  let motion = length((uv-oldUV)*frame.res.xy);
+  if (motion > 0.35 && abs(old.a-expected)>max(0.025*expected,0.0000003)) { return current; }
+  let a = pixel(p+vec2i(1,0));
+  let b = pixel(p-vec2i(1,0));
+  let d = pixel(p+vec2i(0,1));
+  let e = pixel(p-vec2i(0,1));
+  let lo = min(c,min(min(a,b),min(d,e)));
+  let hi = max(c,max(max(a,b),max(d,e)));
+  let past = clamp(old.rgb,lo,hi);
+  let diff = length(c-past) / (0.15+length(c)+length(past));
+  let weight = frame.info.z * (1.0-0.65*diff) / (1.0+0.07*motion);
+  return vec4f(mix(c,past,weight),z);
+}`;
+
 const FINAL = /* wgsl */`
 struct U { cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, res: vec4f, misc: vec4f, sun: vec4f, fx: vec4f };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var scene: texture_2d<f32>;
 @group(0) @binding(2) var bloom: texture_2d<f32>;
 @group(0) @binding(3) var samp: sampler;
+@group(0) @binding(4) var<storage,read> gain: f32;
+
+fn luma(uv:vec2f) -> f32 {
+  return dot(textureSampleLevel(scene,samp,uv,0.0).rgb,vec3f(0.299,0.587,0.114));
+}
 
 struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 
@@ -1990,8 +2590,24 @@ fn h21(p: vec2f) -> f32 {
     textureSampleLevel(scene, samp, uv + vec2f(ca, 0.0), 0.0).r,
     textureSampleLevel(scene, samp, uv, 0.0).g,
     textureSampleLevel(scene, samp, uv - vec2f(ca, 0.0), 0.0).b);
+  if ((u32(u.misc.w) & 1536u) == 512u) {
+    // Средний профиль: фильтрация вдоль контрастных границ.
+    let px = u.res.zw;
+    let a = luma(uv-px);
+    let b = luma(uv+vec2f(px.x,-px.y));
+    let e = luma(uv+vec2f(-px.x,px.y));
+    let f = luma(uv+px);
+    let dir = vec2f(e+f-a-b,a+e-b-f);
+    let strength = length(dir);
+    if (strength > 0.06) {
+      let offset = dir / strength * px * 0.58;
+      let avg = (textureSampleLevel(scene,samp,uv-offset,0.0).rgb +
+                 textureSampleLevel(scene,samp,uv+offset,0.0).rgb) * 0.5;
+      c = mix(c,avg,0.58*smoothstep(0.06,0.3,strength));
+    }
+  }
   if (u.misc.x > 0.0) { c += textureSampleLevel(bloom, samp, uv, 0.0).rgb * u.misc.x; }
-  c *= u.fwd.w;
+  c *= u.fwd.w * gain;
   c = aces(c);
   c = pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2));
   if (heat > 0.001) {
@@ -2052,9 +2668,39 @@ const MAP_FILES = ['2k_mercury.jpg', '2k_venus_atmosphere.jpg', '2k_earth_daymap
   '2k_jupiter.jpg', '2k_saturn.jpg', '2k_uranus.jpg', '2k_neptune.jpg', '2k_moon.jpg', '2k_sun.jpg',
   '2k_earth_nightmap.jpg', '2k_earth_clouds.jpg'];
 
-let mapsTex, skyTex, ringTex;
+// Общая для туманностей бесшовная решётка плотности 64³, 256 КиБ.
+const gasNoise = device.createTexture({
+  size:[64,64,64], format:'r8unorm', dimension:'3d', usage:TU.TEXTURE_BINDING | TU.COPY_DST,
+});
+const gasSampler = device.createSampler({
+  minFilter:'linear', magFilter:'linear', addressModeU:'repeat', addressModeV:'repeat', addressModeW:'repeat',
+});
+{
+  let state = 0x47c7a2d1;
+  const noise = new Uint8Array(64**3);
+  for (let i=0; i<noise.length; i++) {
+    state = Math.imul(state,1664525)+1013904223 | 0;
+    noise[i] = state >>> 24;
+  }
+  Q.writeTexture({texture:gasNoise},noise,{bytesPerRow:64,rowsPerImage:64},[64,64,64]);
+}
+function panoramaTexture(bitmap) {
+  const size = [bitmap.width,bitmap.height];
+  const texture = tex(...size,'rgba8unorm-srgb',TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT);
+  Q.copyExternalImageToTexture({source:bitmap},{texture},size);
+  bitmap.close();
+  return texture;
+}
+let mapsTex, skyTex, ringTex, terrainTex;
 try {
-  const bitmaps = await Promise.all(MAP_FILES.map((f) => loadBitmap('assets/' + f)));
+  const [bitmaps, dem] = await Promise.all([
+    Promise.all(MAP_FILES.map((f) => loadBitmap('assets/' + f))),
+    loadBitmap('assets/terrain.png'),
+  ]);
+  // Линейные данные высоты, гамма-коррекция sRGB здесь исказила бы уклоны.
+  terrainTex = tex(dem.width, dem.height, 'rgba8unorm', TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT);
+  Q.copyExternalImageToTexture({ source: dem }, { texture: terrainTex }, [dem.width, dem.height]);
+  dem.close();
   const MIPN = 12;
   mapsTex = device.createTexture({
     size: [2048, 1024, bitmaps.length], dimension: '2d', format: 'rgba8unorm-srgb',
@@ -2078,10 +2724,7 @@ try {
       r.setPipeline(pMip); r.setBindGroup(0, bg); r.draw(3); r.end();
     }
   }
-  const skyBmp = await loadBitmap('assets/milkyway_4k.jpg');
-  skyTex = device.createTexture({ size: [skyBmp.width, skyBmp.height], format: 'rgba8unorm-srgb', mipLevelCount: 1,
-    usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT });
-  Q.copyExternalImageToTexture({ source: skyBmp }, { texture: skyTex }, [skyBmp.width, skyBmp.height]);
+  skyTex = panoramaTexture(await loadBitmap('assets/milkyway_4k.jpg'));
   const ringBmp = await loadBitmap('assets/saturn_rings.png');
   ringTex = device.createTexture({ size: [ringBmp.width, ringBmp.height], format: 'rgba8unorm-srgb', mipLevelCount: 1,
     usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT });
@@ -2094,32 +2737,45 @@ try {
 }
 
 // ============================================================ ресурсы и пайплайны
-const ubo = device.createBuffer({ size: 128, usage: BU.UNIFORM | BU.COPY_DST });
-const U = new Float32Array(32);
+const ubo = device.createBuffer({ size: 208, usage: BU.UNIFORM | BU.COPY_DST });
+const U = new Float32Array(52);
 const bodyBuf = device.createBuffer({ size: bodyData.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
 Q.writeBuffer(bodyBuf, 0, bodyData);
 const cometBuf = device.createBuffer({ size: cometData.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
 Q.writeBuffer(cometBuf, 0, cometData);
 
 const bglScene = device.createBindGroupLayout({ entries: [
-  { binding: 0, visibility: SS.FRAGMENT, buffer: { type: 'uniform' } },
+  { binding: 0, visibility: SS.FRAGMENT | SS.VERTEX, buffer: { type: 'uniform' } },
   { binding: 1, visibility: SS.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
-  { binding: 2, visibility: SS.FRAGMENT, sampler: { type: 'filtering' } },
+  { binding: 2, visibility: SS.FRAGMENT | SS.VERTEX, sampler: { type: 'filtering' } },
   { binding: 3, visibility: SS.FRAGMENT, texture: { sampleType: 'float' } },
-  { binding: 4, visibility: SS.FRAGMENT, texture: { sampleType: 'float' } },
+  { binding: 4, visibility: SS.FRAGMENT | SS.VERTEX, texture: { sampleType: 'float' } },
   { binding: 5, visibility: SS.FRAGMENT, sampler: { type: 'filtering' } },
-  { binding: 6, visibility: SS.FRAGMENT, buffer: { type: 'uniform' } },
+  { binding: 6, visibility: SS.FRAGMENT | SS.VERTEX, buffer: { type: 'uniform' } },
   { binding: 7, visibility: SS.FRAGMENT, buffer: { type: 'uniform' } },
+  { binding: 8, visibility: SS.FRAGMENT, texture: { sampleType: 'float' } },
+  { binding: 9, visibility: SS.FRAGMENT, texture: { sampleType:'float', viewDimension:'3d' } },
+  { binding: 10, visibility: SS.FRAGMENT, sampler: { type:'filtering' } },
 ] });
 const bglBlit = device.createBindGroupLayout({ entries: [
   { binding: 0, visibility: SS.FRAGMENT, texture: { sampleType: 'float' } },
   { binding: 1, visibility: SS.FRAGMENT, sampler: { type: 'filtering' } },
 ] });
+const gainBuffer = device.createBuffer({ size: 4, usage: BU.STORAGE });
+const pMeter = device.createComputePipeline({
+  layout:'auto', compute:{ module:mod(METER), entryPoint:'meter' },
+});
+const mResolve = mod(RESOLVE);
+const pResolve = device.createRenderPipeline({
+  layout:'auto', vertex:{ module:mResolve, entryPoint:'vs' },
+  fragment:{ module:mResolve, entryPoint:'resolve', targets:[{ format:HDR }] },
+});
 const bglFinal = device.createBindGroupLayout({ entries: [
   { binding: 0, visibility: SS.FRAGMENT, buffer: { type: 'uniform' } },
   { binding: 1, visibility: SS.FRAGMENT, texture: { sampleType: 'float' } },
   { binding: 2, visibility: SS.FRAGMENT, texture: { sampleType: 'float' } },
   { binding: 3, visibility: SS.FRAGMENT, sampler: { type: 'filtering' } },
+  { binding: 4, visibility: SS.FRAGMENT, buffer: { type: 'read-only-storage' } },
 ] });
 
 const mScene = mod(SCENE), mBlit = mod(BLIT), mFinal = mod(FINAL);
@@ -2131,6 +2787,11 @@ const plBH = device.createPipelineLayout({ bindGroupLayouts: [bglScene, bglBH] }
 const plBlit = device.createPipelineLayout({ bindGroupLayouts: [bglBlit] });
 const plFinal = device.createPipelineLayout({ bindGroupLayouts: [bglFinal] });
 
+const pIce = device.createRenderPipeline({
+  layout: plScene, vertex: { module: mScene, entryPoint: 'iceVS' },
+  fragment: { module: mScene, entryPoint: 'iceFS', targets: [{ format: HDR }] },
+  depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
+});
 const pScene = device.createRenderPipeline({
   layout: plScene, vertex: { module: mScene, entryPoint: 'vs' },
   fragment: { module: mScene, entryPoint: 'fs', targets: [{ format: HDR }] },
@@ -2973,6 +3634,7 @@ if (orbData.length) Q.writeBuffer(orbBuf, 0, orbData);
 const orbVerts = orbData.length / 6;
 
 const SKY_SHADER = /* wgsl */`
+${NOISE}
 struct U { cam: vec4f, right: vec4f, up: vec4f, fwd: vec4f, res: vec4f, misc: vec4f, sun: vec4f, fx: vec4f };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -2983,27 +3645,52 @@ struct VIn { @location(0) a: vec4f, @location(1) b: vec4f };   // dir.xyz + яр
 struct VOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) col: vec3f };
 struct LOut { @builtin(position) pos: vec4f, @location(0) col: vec3f };
 
+// Частицы пыли распределены в периодическом объёме. У границ ячейки
+// яркость гаснет до переноса частицы на противоположную сторону.
+@vertex fn dustVS(@builtin(vertex_index) vi:u32, @builtin(instance_index) id:u32) -> VOut {
+  let seed = h33(vec3f(f32(id),17.0,37.0));
+  let rel = (fract(seed-u.cam.xyz/260.0+0.5)-0.5)*260.0;
+  let dist = length(rel);
+  let z = dot(rel,u.fwd.xyz);
+  var o: VOut;
+  o.pos = vec4f(2,2,2,1);
+  if (z < 1.0 || dist > 125.0) { return o; }
+  let corners = array<vec2f,6>(vec2f(-1,-1),vec2f(1,-1),vec2f(-1,1),vec2f(-1,1),vec2f(1,-1),vec2f(1,1));
+  let q = corners[vi];
+  let size = clamp(48.0/dist,0.82,3.8);
+  let xy = vec2f(dot(rel,u.right.xyz),dot(rel,u.up.xyz))/(z*vec2f(u.right.w,u.up.w));
+  o.pos = vec4f(xy+q*size*2.0*u.res.zw,dist/400000.0,1);
+  let fade = smoothstep(1.0,12.0,dist)*(1.0-smoothstep(60.0,125.0,dist));
+  let sun = max(0.0,dot(rel/dist,normalize(-u.cam.xyz)));
+  o.col = vec3f(1,0.84,0.63)*fade*(0.018+0.13*pow(sun,6.0))*(0.5+seed.y);
+  o.uv = q;
+  return o;
+}
+
 @vertex fn vs(@builtin(vertex_index) vi: u32, inst: VIn) -> VOut {
   var q = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
                          vec2f(-1.0, 1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0));
   let corner = q[vi];
   let D = 200000.0;
-  let s = D * inst.b.w;
+  let extent = 1.0 + 3.6*smoothstep(0.35,1.65,inst.a.w);
+  let s = D * inst.b.w * extent;
   let p = normalize(inst.a.xyz) * D + u.right.xyz * corner.x * s + u.up.xyz * corner.y * s;
   let z = max(dot(p, u.fwd.xyz), 1.0);
   var o: VOut;
   // глубина ровно 1.0: звёзды за планетами не рисуются (depthCompare less-equal)
   o.pos = vec4f(dot(p, u.right.xyz) / u.right.w, dot(p, u.up.xyz) / u.up.w, z, z);
-  o.uv = corner;
+  o.uv = corner*extent;
   o.col = inst.b.xyz * inst.a.w;
   return o;
 }
 
 @fragment fn fs(v: VOut) -> @location(0) vec4f {
-  let d2 = dot(v.uv, v.uv);
-  if (d2 > 1.0) { discard; }
-  let g = exp(-d2 * 3.0) * (1.0 - d2);
-  return vec4f(v.col * g, 1.0);
+  let d2 = dot(v.uv,v.uv);
+  let core = exp(-d2*3.0)*max(0.0,1.0-d2);
+  let power = max(v.col.r,max(v.col.g,v.col.b));
+  let rays = exp(-min(abs(v.uv.x),abs(v.uv.y))*10.0-sqrt(d2)*0.77);
+  let flare = smoothstep(0.35,1.65,power)*rays*0.54;
+  return vec4f(v.col*(core+flare),1.0);
 }
 
 @vertex fn vsLine(@location(0) p: vec3f) -> LOut {
@@ -3033,6 +3720,12 @@ const pStar = device.createRenderPipeline({
   fragment: { module: mSky, entryPoint: 'fs', targets: [{ format: HDR, blend: skyBlend }] },
   primitive: { topology: 'triangle-list' },
   depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'less-equal' },
+});
+const pDust = device.createRenderPipeline({
+  layout: plSky,
+  vertex: { module:mSky, entryPoint:'dustVS' },
+  fragment: { module:mSky, entryPoint:'fs', targets:[{ format:HDR, blend:skyBlend }] },
+  depthStencil: { format:'depth32float', depthWriteEnabled:false, depthCompare:'less' },
 });
 const pLine = device.createRenderPipeline({
   layout: plSky,
@@ -3297,7 +3990,33 @@ function adaptQuality(fps, cap, inactive) {
   return false;
 }
 
-function makeTargets() {
+let bgMeter, historyTextures = [], resolveGroups = [], finalGroups = [], sampleIndex = 0;
+const jitter = [[-0.375,-0.125],[0.125,-0.375],[0.375,0.125],[-0.125,0.375]];
+function finalGroup(src) {
+  return device.createBindGroup({ layout: bglFinal, entries: [
+    { binding: 0, resource: { buffer: ubo } },
+    { binding: 1, resource: src.createView() },
+    { binding: 2, resource: levels[0].createView() },
+    { binding: 3, resource: sampler },
+    { binding: 4, resource: { buffer: gainBuffer } },
+  ] });
+}
+function resetHistory(enabled) {
+  historyTextures.forEach(t => t.destroy());
+  sampleIndex = 0;
+  historyTextures = enabled ? [0,1].map(() => tex(W,H,HDR,TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING)) : [];
+  finalGroups = historyTextures.map(finalGroup);
+  resolveGroups = historyTextures.map((_,i) => device.createBindGroup({
+    layout: pResolve.getBindGroupLayout(0), entries: [
+      { binding:0, resource:{buffer:ubo} },
+      { binding:1, resource:sceneTex.createView() },
+      { binding:2, resource:depthTex.createView() },
+      { binding:3, resource:historyTextures[1-i].createView() },
+      { binding:4, resource:sampler },
+    ],
+  }));
+}
+function makeTargets(photo = false) {
   sceneTex?.destroy(); levels.forEach((t) => t.destroy()); depthTex?.destroy();
   sceneTex = tex(W, H, HDR, TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING);
   depthTex = tex(W, H, 'depth32float', TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING);
@@ -3312,22 +4031,58 @@ function makeTargets() {
     bgDown.push(device.createBindGroup({ layout: bglBlit, entries: [{ binding: 0, resource: srcView }, { binding: 1, resource: sampler }] }));
     if (i > 0) bgUp.push(device.createBindGroup({ layout: bglBlit, entries: [{ binding: 0, resource: levels[i].createView() }, { binding: 1, resource: sampler }] }));
   }
-  bgFinal = device.createBindGroup({ layout: bglFinal, entries: [
-    { binding: 0, resource: { buffer: ubo } },
-    { binding: 1, resource: sceneTex.createView() },
-    { binding: 2, resource: levels[0].createView() },
-    { binding: 3, resource: sampler },
+  bgFinal = finalGroup(sceneTex);
+  bgMeter = device.createBindGroup({ layout:pMeter.getBindGroupLayout(0), entries:[
+    { binding:0, resource:sceneTex.createView() },
+    { binding:1, resource:{buffer:gainBuffer} },
+    { binding:2, resource:{buffer:ubo} },
   ] });
-  bgScene = device.createBindGroup({ layout: bglScene, entries: [
+  resetHistory(!photo && qualityProfile() === QUALITY_PROFILES.full);
+  bgScene = sceneGroup(skyTex);
+}
+
+function sceneGroup(sky) {
+  return device.createBindGroup({ layout: bglScene, entries: [
     { binding: 0, resource: { buffer: ubo } },
     { binding: 1, resource: mapsTex.createView() },
     { binding: 2, resource: sampler },
-    { binding: 3, resource: skyTex.createView() },
+    { binding: 3, resource: sky.createView() },
     { binding: 4, resource: ringTex.createView() },
     { binding: 5, resource: sampSky },
     { binding: 6, resource: { buffer: bodyBuf } },
     { binding: 7, resource: { buffer: cometBuf } },
+    { binding: 8, resource: terrainTex.createView() },
+    { binding: 9, resource: gasNoise.createView() },
+    { binding: 10, resource: gasSampler },
   ] });
+}
+
+// Рендер не ждёт загрузки 8K. При выходе из полного профиля освобождаем
+// дополнительные 128 МиБ. Не запускаем запросы для коротких всплесков авто.
+let sky8 = null, bgSky8 = null, skyPending = false, skyFailed = false, fullSince = null;
+function selectScene(now, full) {
+  if (!full) {
+    fullSince = null;
+    if (sky8) {
+      sky8.destroy();
+      sky8 = bgSky8 = null;
+    }
+    return bgScene;
+  }
+  fullSince ??= now;
+  if (!sky8 && !skyPending && !skyFailed && (SET.quality === 'full' || now-fullSince > 3000)) {
+    skyPending = true;
+    loadBitmap('assets/milkyway_8k.jpg').then(bitmap => {
+      if (qualityProfile() !== QUALITY_PROFILES.full) { bitmap.close(); return; }
+      sky8 = panoramaTexture(bitmap);
+      bgSky8 = sceneGroup(sky8);
+      sampleIndex = 0;
+    }).catch(error => {
+      skyFailed = true;
+      console.warn('8K panorama unavailable, keeping 4K',error);
+    }).finally(() => { skyPending = false; });
+  }
+  return bgSky8 ?? bgScene;
 }
 
 function resize(force) {
@@ -4445,7 +5200,7 @@ syncDateUI();
 function sanitizeWallTargets(a) {
   const names = Array.isArray(a) ? a.filter((s) => typeof s === 'string' && ALL.some((b) => b.name === s)) : [];
   const uniq = [...new Set(names)];
-  return uniq.length ? uniq : ['Солнце', 'Земля', 'Юпитер', 'Сатурн', 'Марс', 'Нептун', 'Уран'];
+  return uniq.length ? uniq : ['Солнце', 'Земля', 'Луна', 'Марс', 'Юпитер', 'Сатурн', 'Уран', 'Нептун'];
 }
 function refreshWallUI() {
   const host = $('wallList');
@@ -5737,9 +6492,11 @@ document.addEventListener('pointerlockchange', () => {
   document.body.classList.toggle('locked', locked);
   if (locked) ui.classList.add('hide');
 });
-canvas.addEventListener('click', () => { if (!locked && !WALL && !$('guide').open) { closeMenu();canvas.requestPointerLock?.(); } });
+canvas.addEventListener('click', () => {
+  if (tour) { document.body.classList.toggle('tourHidden'); return; }
+  if (!locked && !WALL && !$('guide').open) { closeMenu();canvas.requestPointerLock?.(); } });
 addEventListener('mousemove', (e) => {
-  if (!locked) return;
+  if (!locked || tour) return;
   if (flight) cancelFlight();
   lastLook = performance.now();
   // при слежении мышь облетает цель по орбите, а не крутит голову
@@ -5761,6 +6518,19 @@ const KEYMAP = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', KeyQ: 'd', KeyE: 'u
 addEventListener('keydown', (e) => {
   if (WALL) return;
   if ($('guide').open) return;
+  if (tour) {
+    if (e.code==='Tab' || e.code==='Enter' || (e.target.tagName==='INPUT' && e.code.startsWith('Arrow'))) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (e.code==='Escape' || e.code==='KeyC') endTour();
+    else if (e.code==='Space') pauseTour();
+    else if (e.code==='ArrowRight') changeShot(1);
+    else if (e.code==='ArrowLeft') changeShot(-1);
+    else if (e.code==='KeyP') requestPhoto();
+    else if (e.code==='KeyH') document.body.classList.toggle('tourHidden');
+    return;
+  }
   if(e.code==='Tab' && (panel.classList.contains('open') || $('search').classList.contains('open') || $('modal').classList.contains('open') || e.target.closest?.('button,input,select,textarea,summary'))) return;
   if (e.code === 'Escape') {
     if (bhPreview !== null) { endBHPreview(); e.preventDefault(); return; }
@@ -5775,6 +6545,10 @@ addEventListener('keydown', (e) => {
   }
   const tag = e.target && e.target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && !$('modal').classList.contains('open') && !$('search').classList.contains('open')) {
+    if (e.code==='KeyC') { startTour(); return; }
+    if (e.code==='KeyP') { requestPhoto(); return; }
+  }
   if(panel.classList.contains('open') && KEYMAP[e.code]) return;
   const k = KEYMAP[e.code];
   if (k && flight) cancelFlight();
@@ -5875,7 +6649,7 @@ function setSpeed(m) {
   syncSpeedUI();
 }
 addEventListener('wheel', (e) => {
-  if (!WALL && !$('guide').open && !e.target.closest?.('#panel,#search,#modal,dialog')) setSpeed(speedMul * (1 - Math.sign(e.deltaY) * 0.15));
+  if (!tour && !WALL && !$('guide').open && !e.target.closest?.('#panel,#search,#modal,dialog')) setSpeed(speedMul * (1 - Math.sign(e.deltaY) * 0.15));
 }, { passive: true });
 
 const BASE_SPEED = 900;
@@ -5883,6 +6657,124 @@ if (WALL) {
   document.body.classList.add('wall');
   setTime(5, 1);
 }
+
+// Тур использует маршрут обоев, но не меняет его настройки и дату симуляции.
+let tour = null;
+function startTour() {
+  if (WALL || tour) return;
+  if (document.pointerLockElement) document.exitPointerLock();
+  closeMenu();
+  clearMovement();
+  endBHPreview();
+  clearHazards();
+  cancelFlight();
+  const route = SET.wallTargets.map(name => ALL.findIndex(b => b.name === name))
+    .filter(i => i >= 0 && (SET.small || !ALL[i].el));
+  if (!route.length) route.push(2);
+  const first = Math.max(0,route.indexOf(target));
+  tour = {
+    route, index:first, elapsed:0, paused:false, time:(performance.now()-t0)/1000,
+    clean:document.body.classList.contains('clean'),
+    camera:[posX,posY,posZ,yaw,pitch,target,tkA,tkB,tkC,velX,velY,velZ],
+  };
+  target = -1;
+  velX = velY = velZ = sunHeat = 0;
+  document.body.classList.add('clean','touring');
+  $('tourBar').hidden = false;
+  $('tourZoom').value = SET.fov;
+  $('tourLight').value = SET.exposure;
+  changeShot(0);
+  $('tourPlay').focus({preventScroll:true});
+}
+
+function endTour() {
+  if (!tour) return;
+  [posX,posY,posZ,yaw,pitch,target,tkA,tkB,tkC,velX,velY,velZ] = tour.camera;
+  document.body.classList.toggle('clean',tour.clean);
+  document.body.classList.remove('touring','tourHidden');
+  $('tourBar').hidden = true;
+  canvas.style.opacity = '';
+  tour = null;
+  clearMovement();
+  invalidateLabelDepth();
+  sampleIndex = 0;
+}
+
+function changeShot(direction) {
+  const count = tour.route.length;
+  tour.index = (tour.index+direction+count)%count;
+  tour.elapsed = 0;
+  const i = tour.route[tour.index];
+  $('tourName').textContent = bname(ALL[i]);
+  $('tourCount').textContent = (tour.index+1)+' / '+count;
+  $('tourPlay').textContent = T(tour.paused ? 'tourResume' : 'tourPause');
+  sampleIndex = 0;
+}
+
+function pauseTour() {
+  tour.paused = !tour.paused;
+  $('tourPlay').textContent = T(tour.paused ? 'tourResume' : 'tourPause');
+}
+
+function tourTick(dt) {
+  const duration = SET.wallDwell;
+  if (!tour.paused && !document.hidden) {
+    tour.elapsed += dt;
+    tour.time += dt;
+    if (tour.elapsed >= duration) changeShot(1);
+  }
+  const i = tour.route[tour.index], b = ALL[i];
+  const phase = tour.elapsed/duration;
+  $('tourProgress').value = phase;
+  // Переход через затемнение исключает пролёт сквозь другие тела.
+  const fade = Math.min(0.85,duration*0.12);
+  canvas.style.opacity = tour.paused || REDUCED_MOTION ? '1' :
+    String(Math.min(1,tour.elapsed/fade,(duration-tour.elapsed)/fade));
+  const k = REDUCED_MOTION ? 0.35 : phase;
+  const ease = 0.5-0.5*Math.cos(Math.PI*k);
+  const arc = Math.min(2.4,SET.wallOrbit*duration);
+  const basis = targetBasis(i);
+  const flyby = i===3 || i===8;
+  const angle = flyby ? 0.32 + ease*arc*0.26 : 0.62 + (ease-0.35)*arc;
+  const ringed = b.rings?.[0] && SET.rings;
+  const planet = i===SUN_INDEX ? 4.5 : ringed ? 5.8 : 2.85;
+  const distance = flyby ? 1.16+1.85*(1-ease)**2 : planet*(1.21-0.32*ease);
+  const tilt = flyby ? -0.55+0.74*ease : ringed ? 0.62-0.22*ease : 0.18*Math.cos(Math.PI*k);
+  const radius = Math.max(b.R,2) * distance;
+  const side = b.kind==='satellite' ? -1 : 1;
+  const off = fromLocal(side*radius*Math.cos(angle)*Math.cos(tilt),
+    radius*Math.sin(angle)*Math.cos(tilt),radius*Math.sin(tilt),basis);
+  posX = b.pos[0]+off[0]; posY = b.pos[1]+off[1]; posZ = b.pos[2]+off[2];
+  lookAt(...b.pos);
+  // При снижении взгляд переводится от центра к линии горизонта.
+  if (flyby) pitch += Math.asin(1/distance)*ease*0.87;
+}
+
+$('tourStart').onclick = startTour;
+$('tourExit').onclick = endTour;
+$('tourPrev').onclick = () => changeShot(-1);
+$('tourNext').onclick = () => changeShot(1);
+$('tourPlay').onclick = pauseTour;
+
+// Отдельный холст сохраняет чистый кадр без DOM, даже на экране меньше 4K.
+let photoPending = false, photoBusy = false;
+function requestPhoto() {
+  if (photoBusy || WALL) return;
+  photoPending = photoBusy = true;
+  $('tourPhoto').disabled = $('savePhoto').disabled = true;
+  toast(T('photoRendering'));
+}
+function finishPhoto(blob) {
+  photoBusy = false;
+  $('tourPhoto').disabled = $('savePhoto').disabled = false;
+  if (!blob) { toast(T('photoError')); return; }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'solar-system-'+Date.now()+'.png';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),60000);
+}
+$('tourPhoto').onclick = $('savePhoto').onclick = requestPhoto;
 
 // режим обоев: медленный облёт выбранных объектов, смена по таймеру
 let wallList = [], wallIdx = 0, wallNext = 0;
@@ -5927,7 +6819,7 @@ function frame(now) {
   if (bigGap) { frameMs = 16.7; }
   const dtm = lastNow ? Math.min(wallGap, 100) : 16.7;
   const dt = dtm / 1000;
-  const t = (now - t0) / 1000;
+  const t = tour ? tour.time : (now - t0) / 1000;
   if (lastNow && !bigGap) frameMs += (wallGap - frameMs) * 0.08;
   lastNow = now;
 
@@ -5960,7 +6852,8 @@ function frame(now) {
   }
 
   beginLabelMotion();
-  updateBodies(dt);
+  updateBodies(tour ? 0 : dt);
+  if (tour) tourTick(dt);
   if (WALL) wallTick(t, dt);
 
   // камера держится за целью: смещение пересчитывается в её текущем базисе
@@ -5971,7 +6864,7 @@ function frame(now) {
 
   // тряска: провал в дыру и жар Солнца — только вращение кадра, состояние камеры не меняется
   let shakeY = 0, shakeP = 0;
-  if (!REDUCED_MOTION) {
+  if (!tour && !REDUCED_MOTION) {
     let s = 0;
     if (SET.bh && !bhSwallowed) s = Math.pow(clamp((bhFall - 0.5) / 0.5, 0, 1), 1.6) * 0.011;
     if (!sunDead) s = Math.max(s, Math.pow(clamp((sunHeat - 0.35) / 0.65, 0, 1), 1.7) * 0.010);
@@ -6004,7 +6897,7 @@ function frame(now) {
     velY += (dy / dl * spd * (moving ? 1 : 0) * alive - velY) * k;
     velZ += (dz / dl * spd * (moving ? 1 : 0) * alive - velZ) * k;
   }
-  if (!flight) bhStep(dt);
+  if (!tour && !flight) bhStep(dt);
   const bx0 = posX, by0 = posY, bz0 = posZ;
   // после удара о камень камера на мгновение замедляется — осколки успевают разлететься
   let mv = dt;
@@ -6015,11 +6908,13 @@ function frame(now) {
     velX *= f; velY *= f; velZ *= f;
   }
   posX += velX * mv; posY += velY * mv; posZ += velZ * mv;
-  if (!WALL && !flight) sunStep();
-  if (!WALL && !flight) bodyStep(bx0, by0, bz0, dt);
-  if (!WALL && !flight) rockStep(bx0, by0, bz0);
+  if (!tour && !WALL && !flight) {
+    sunStep();
+    bodyStep(bx0, by0, bz0, dt);
+    rockStep(bx0, by0, bz0);
+  }
   updateFlight();
-  if (!flight && !WALL && safeActive()) safeClamp(bx0, by0, bz0);
+  if (!tour && !flight && !WALL && safeActive()) safeClamp(bx0, by0, bz0);
   updateDebris(dt);
 
   // затемнение по мере падения: у горизонта экран гаснет
@@ -6062,10 +6957,21 @@ function frame(now) {
   Q.writeBuffer(bodyBuf, 0, bodyData);
   Q.writeBuffer(cometBuf, 0, cometData);
 
+  const photo = photoPending;
+  photoPending = false;
+  let ctx = screenContext;
+  if (photo) {
+    const output = document.createElement('canvas');
+    output.width = W = 3840;
+    output.height = H = 2160;
+    ctx = output.getContext('webgpu');
+    ctx.configure({device,format:FMT,alphaMode:'opaque'});
+    makeTargets(true);
+  }
   const aspect = W / H;
   // при падении кадр расширяется — ощущение скорости; u.sun.w — сила смаза звёзд
   const warp = SET.bh ? (bhSwallowed ? 1 : Math.pow(bhFall, 1.35)) : 0;
-  const tanV = (bhPreview !== null ? 0.65 : SET.fov) * (1 + 0.30 * warp);
+  const tanV = (tour ? +$('tourZoom').value : bhPreview !== null ? 0.65 : SET.fov) * (1 + 0.30 * warp);
   viewTan = tanV;
   const tanH = tanV * aspect;
   // жар Солнца или вход в атмосферу: пересвет и размытие
@@ -6078,17 +6984,24 @@ function frame(now) {
     ? projectToScreen(ALL[entryIdx].pos[0], ALL[entryIdx].pos[1], ALL[entryIdx].pos[2]) : null;
   const hSrc = entryFx > sunHeat ? hBody : hSun;
   const sunU = hSrc ? hSrc[0] : -9, sunV = hSrc ? hSrc[1] : -9;
+  const taa = !photo && qualityProfile() === QUALITY_PROFILES.full;
+  if (taa !== (historyTextures.length > 0)) resetHistory(taa);
+  U.copyWithin(36, 0, 16);
   U[0] = posX; U[1] = posY; U[2] = posZ; U[3] = t;
   U[4] = cy_; U[5] = 0; U[6] = sy_; U[7] = tanH;
   U[8] = -sy_ * sp; U[9] = cp; U[10] = cy_ * sp; U[11] = tanV;
-  U[12] = fx; U[13] = fy; U[14] = fz; U[15] = SET.exposure * (1 + 1.1 * heatU);
+  U[12] = fx; U[13] = fy; U[14] = fz; U[15] = (tour ? +$('tourLight').value : SET.exposure) * (1 + 1.1 * heatU);
   U[16] = W; U[17] = H; U[18] = 1 / W; U[19] = 1 / H;
   const renderQuality=qualityProfile();
   const bloomLevels=SET.bloom>0?renderQuality.bloomLevels:0;
   U[20] = bloomLevels ? SET.bloom * (1 + 3.5 * heatU) : 0; U[21] = 0.012; U[22] = 0.5;
-  U[23] = (SET.orbits ? 1 : 0) | (SET.night ? 2 : 0) | (SET.rings ? 4 : 0) | (SET.deep ? 8 : 0) | (bhVisual() ? 16 : 0) | renderQuality.flags | (SET.simpleRocks ? 2048 : 0);
+  const drawOrbits = SET.orbits && !tour && !photo;
+  U[23] = (drawOrbits ? 1 : 0) | (SET.night ? 2 : 0) | (SET.rings ? 4 : 0) | (SET.deep ? 8 : 0) | (bhVisual() ? 16 : 0) | renderQuality.flags | (SET.simpleRocks ? 2048 : 0);
   U[24] = SUN_R; U[25] = SUN_INDEX; U[26] = ALL.length; U[27] = warp;
-  U[28] = heatU; U[29] = sunU; U[30] = sunV; U[31] = 0;
+  U[28] = heatU; U[29] = sunU; U[30] = sunV; U[31] = dt;
+  U.set(taa ? jitter[sampleIndex % jitter.length] : [0,0], 32);
+  U[34] = taa && sampleIndex && wallGap < 200 ? 0.76 : 0;
+  U[35] = REDUCED_MOTION ? 0 : t;
   Q.writeBuffer(ubo, 0, U);
 
   // телескоп: геометрия в мировых координатах и в буфер
@@ -6103,10 +7016,20 @@ function frame(now) {
     colorAttachments: [color(sceneTex.createView(), true)],
     depthStencilAttachment: { view: depthView, depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store' },
   });
-  r.setPipeline(pScene); r.setBindGroup(0, bgScene); r.draw(3); r.end();
+  r.setPipeline(pScene); r.setBindGroup(0, selectScene(now,renderQuality === QUALITY_PROFILES.full)); r.draw(3);
+  if (SET.rings && renderQuality !== QUALITY_PROFILES.low) {
+    const saturn = ALL[5];
+    const [x,y,z] = saturn.pos;
+    const distance = Math.hypot(posX-x,posY-y,posZ-z)/saturn.R;
+    if (distance < 5) {
+      r.setPipeline(pIce);
+      r.draw(6, renderQuality === QUALITY_PROFILES.full ? 48000 : 12000);
+    }
+  }
+  r.end();
 
   // без видимой дыры орбиты рисуются на прежнем месте — обычная сцена не меняется
-  if (!bhVisual() && SET.orbits && orbVerts) {
+  if (!bhVisual() && drawOrbits && orbVerts) {
     r = enc.beginRenderPass({
       colorAttachments: [color(sceneTex.createView(), false)],
       depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: 'store' },
@@ -6115,15 +7038,23 @@ function frame(now) {
     r.setVertexBuffer(0, orbBuf); r.draw(orbVerts); r.end();
   }
 
-  // реальные звёзды и созвездия: на бесконечности, за планетами не видны
-  if (SET.realSky) {
+  // Каталог звёзд и пыль используют разные глубины и независимые настройки.
+  const showDust = SET.deep && renderQuality !== QUALITY_PROFILES.low && !REDUCED_MOTION;
+  if (SET.realSky || showDust) {
     r = enc.beginRenderPass({
       colorAttachments: [color(sceneTex.createView(), false)],
       depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: 'store' },
     });
-    r.setPipeline(pStar); r.setBindGroup(0, bgSky); r.setVertexBuffer(0, starBuf);
-    r.draw(6, starRows.length);
-    if (SET.consts && constRows.length) {
+    r.setBindGroup(0,bgSky);
+    if (showDust) {
+      r.setPipeline(pDust);
+      r.draw(6,renderQuality === QUALITY_PROFILES.full ? 2400 : 900);
+    }
+    if (SET.realSky) {
+      r.setPipeline(pStar); r.setVertexBuffer(0, starBuf);
+      r.draw(6, starRows.length);
+    }
+    if (!tour && !photo && SET.realSky && SET.consts && constRows.length) {
       r.setPipeline(pLine); r.setVertexBuffer(0, lineBuf); r.draw(constRows.length * 2);
     }
     r.end();
@@ -6160,13 +7091,13 @@ function frame(now) {
       colorAttachments: [color(sceneTex.createView(), false)],
       depthStencilAttachment: { view: depthView, depthReadOnly: true },
     });
-    r.setPipeline(pBH); r.setBindGroup(0, bgScene); r.setBindGroup(1, bgBH); r.draw(3); r.end();
+    r.setPipeline(pBH); r.setBindGroup(0, bgSky8 ?? bgScene); r.setBindGroup(1, bgBH); r.draw(3); r.end();
   }
 
   // направляющие орбит — после дыры: слой сам считает видимость точки
   // (перед дырой виден, за тенью скрыт, за диском ослаблен), а depth-test
   // по сцене по-прежнему убирает линии за планетами.
-  if (bhVisual() && SET.orbits && orbVerts) {
+  if (bhVisual() && drawOrbits && orbVerts) {
     r = enc.beginRenderPass({
       colorAttachments: [color(sceneTex.createView(), false)],
       depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: 'store' },
@@ -6175,6 +7106,15 @@ function frame(now) {
     r.setVertexBuffer(0, orbBuf); r.draw(orbVerts); r.end();
   }
 
+  const meter = enc.beginComputePass();
+  meter.setPipeline(pMeter); meter.setBindGroup(0,bgMeter); meter.dispatchWorkgroups(1); meter.end();
+  let composite = bgFinal;
+  if (taa) {
+    const i = sampleIndex++ % 2;
+    r = enc.beginRenderPass({ colorAttachments: [color(historyTextures[i].createView(), true)] });
+    r.setPipeline(pResolve); r.setBindGroup(0,resolveGroups[i]); r.draw(3); r.end();
+    composite = finalGroups[i];
+  }
   for (let i = 0; i < bloomLevels; i++) {
     r = enc.beginRenderPass({ colorAttachments: [color(levels[i].createView(), false)] });
     r.setPipeline(i === 0 ? pDown0 : pDown); r.setBindGroup(0, bgDown[i]); r.draw(3); r.end();
@@ -6184,10 +7124,14 @@ function frame(now) {
     r.setPipeline(pUp); r.setBindGroup(0, bgUp[i - 1]); r.draw(3); r.end();
   }
   r = enc.beginRenderPass({ colorAttachments: [color(ctx.getCurrentTexture().createView(), true)] });
-  r.setPipeline(pFinal); r.setBindGroup(0, bgFinal); r.draw(3); r.end();
+  r.setPipeline(pFinal); r.setBindGroup(0, composite); r.draw(3); r.end();
 
-  const readLabels=encodeLabelDepth(enc);
+  const readLabels=!photo && encodeLabelDepth(enc);
   Q.submit([enc.finish()]);
+  if (photo) {
+    ctx.canvas.toBlob(finishPhoto,'image/png');
+    resize(true);
+  }
   if(readLabels) readLabelDepth();
   updateLabels();
   updateSkyLabels();
