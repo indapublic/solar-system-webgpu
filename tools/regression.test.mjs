@@ -134,3 +134,65 @@ test('safe boundary: penetration, high speed crossing, center, outward movement'
   ctx.safeClamp(ctx.BH[0] + min, 0, 0);
   assert.equal(ctx.posX, ctx.BH[0] + min + 100);
 });
+
+function lunarScene() {
+  const ctx = vm.createContext({
+    TAU: Math.PI*2, moonGrid: new Uint8Array(2880*1440).fill(128),
+    ALL: {8:{pos:[1,0,0],R:1}}, WALL:false, REDUCED_MOTION:false,
+    tour:null, startTour(){ ctx.tour = {}; },
+    $:()=>({focus(){}}), T:key=>key,
+    clamp:(x,a,b)=>Math.max(a,Math.min(x,b)),
+  });
+  vm.runInContext(html.slice(html.indexOf('const LUNAR_RADIUS ='),html.indexOf("$('lunarStart').onclick")),ctx);
+  return ctx;
+}
+
+test('lunar elevation interpolates across the longitude seam', () => {
+  const ctx = lunarScene();
+  for (const row of [719,720]) ctx.moonGrid[row*2880]=130;
+  for (const lon of [-Math.PI, Math.PI, 3*Math.PI]) {
+    assert.equal(ctx.moonElevation(lon,0),96*2.4);
+  }
+});
+
+test('lunar descent settles at zero and lift-off holds at 25 km across frame rates', () => {
+  for (const fps of [15,60]) {
+    const ctx = lunarScene();
+    ctx.startLunar();
+    const l = ctx.tour.lunar;
+    for (let frame=0;frame<25*fps;frame++) {
+      ctx.lunarTick(1/fps);
+      assert.ok(l.height>=0 && l.speed<=0);
+    }
+    assert.equal(l.mode,'landed');
+    assert.equal(l.height,0);
+    assert.ok(Math.abs(Math.hypot(ctx.posX-1,ctx.posY,ctx.posZ)-1-3/1737400)<1e-12);
+    ctx.lunarAction();
+    for (let frame=0;frame<25*fps;frame++) ctx.lunarTick(1/fps);
+    assert.equal(l.mode,'hold');
+    assert.equal(l.height,25000);
+    assert.equal(l.speed,0);
+  }
+});
+
+test('lunar dust follows thrust near the surface and respects reduced motion', () => {
+  for (const reduced of [false,true]) {
+    const ctx = lunarScene();
+    ctx.REDUCED_MOTION = reduced;
+    ctx.startLunar();
+    const l = ctx.tour.lunar;
+    l.mode='descend';
+    l.height=15;
+    ctx.lunarTick(0.05);
+    assert.equal(l.dust,0);
+    l.height=1;
+    for (let i=0;i<10;i++) ctx.lunarTick(0.05);
+    assert.equal(l.mode,'landed');
+    assert.ok(reduced ? l.dust===0 : l.dust>0.5);
+    for (let i=0;i<60;i++) ctx.lunarTick(0.05);
+    assert.ok(l.dust<0.001);
+    ctx.lunarAction();
+    ctx.lunarTick(0.05);
+    assert.ok(reduced ? l.dust===0 : l.dust>0.2);
+  }
+});

@@ -109,6 +109,23 @@ try {
     assert.equal(await inside('tour'),null);
     const restored = await inside('[target,tkA,tkB,tkC,simDays,SET.exposure,SET.fov,SET.safe]');
     assert.ok(restored.every((v,i)=>v===beforeTour[i] || Math.abs(v-beforeTour[i])<1e-6),'tour restores tracking and camera settings');
+    await key('KeyJ',true); await key('KeyJ',false);
+    assert.equal(await inside("$('lunarBar').hidden"),false);
+    if (await inside("tour.lunar.mode==='descend'")) {
+      await key('Space',true); await key('Space',false);
+    }
+    assert.equal(await inside('tour.lunar.mode'),'hold');
+    const lon = await inside('tour.lunar.lon');
+    await key('KeyW',true);
+    await until(`__regression("tour.lunar.lon > ${lon}")`);
+    await key('KeyW',false);
+    await inside("tour.lunar.height=0.25; $('lunarAction').click()");
+    await until(`__regression("tour.lunar.mode==='landed'")`);
+    assert.equal(await inside('tour.lunar.height'),0);
+    await key('Space',true); await key('Space',false);
+    await until('__regression("tour.lunar.height > 0.1")');
+    await key('Escape',true); await key('Escape',false);
+    assert.equal(await inside("tour===null && $('lunarBar').hidden && simDays==="+beforeTour[4]),true);
     await evaluate('document.getElementById("shipBtn").click()');
     await evaluate('document.getElementById("gear").click();document.getElementById("gear").click()');
     assert.equal(await evaluate('document.querySelector("[data-section=graphics]").hidden'),false);
