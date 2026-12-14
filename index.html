@@ -22,24 +22,6 @@
 <style>
   html, body { margin: 0; height: 100%; background: #02040a; overflow: hidden; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
-  #ui {
-    position: fixed; left: 0; right: 0; bottom: clamp(20px, 5vh, 54px);
-    display: grid; justify-items: center; gap: .5em; text-align: center;
-    font: 600 clamp(10px, .9vw + .3vh, 14px)/1.5 ui-monospace, Consolas, monospace;
-    letter-spacing: .2em; text-transform: uppercase; color: #cfd8ff; pointer-events: none;
-    text-shadow: 0 1px 12px #000, 0 0 3px #000;
-    transition: opacity 1.2s ease, visibility 1.2s;
-  }
-  #ui h1 {
-    margin: 0 0 .08em; font: 900 clamp(26px, 4.4vw, 62px)/1 system-ui, sans-serif; letter-spacing: .2em;
-    color: #eef1ff; text-shadow: 0 0 26px #6d7dff99, 0 0 90px #ffb45f44, 0 2px 18px #000;
-  }
-  #ui .sub { color: #8ea0d8; letter-spacing: .28em; }
-  #ui .keys { margin-top: .8em; color: #7d8bbd; letter-spacing: .14em; font-size: .92em; }
-  #ui .keys b { color: #dfe6ff; font-weight: 700; }
-  #ui .credits { margin-top: .7em; font-size: .76em; letter-spacing: .1em; color: #5f6b96; text-transform: none; }
-  #ui.hide { opacity: 0; visibility: hidden; }
-  body.quiet #ui { opacity: 0; visibility: hidden; }
   #fpsCounter { position:fixed;left:16px;bottom:12px;z-index:8;padding:5px 9px;border:1px solid #44568e66;border-radius:7px;background:#070c19cc;color:#a9c8e8;font:600 11px/1.3 ui-monospace,Consolas,monospace;pointer-events:none; }
   body.wall #fpsCounter,body.clean #fpsCounter {display:none}
   #hud {
@@ -94,8 +76,6 @@
   #stat.lock .s1 i { background: #8fd0ff; box-shadow: 0 0 9px #6fb0ff; }
   #stat.hot .s1 i { background: #ffb46a; box-shadow: 0 0 9px #ff7a2a; }
   #stat.dark .s1 i { background: #b9a6ff; box-shadow: 0 0 9px #8b4dff; }
-  #stat .s2 { margin-top: 3px; color: #6f80b4; letter-spacing: .12em; display: flex; gap: 6px; }
-  #stat .s2 b { color: #9fb0e6; font-weight: 600; }
   #stat .s3 { display: none; margin-top: 3px; color: #ffb46a; letter-spacing: .1em; }
   body.clean #stat, body.wall #stat { display: none; }
 
@@ -341,9 +321,9 @@
   body.clean #search, body.wall #search,
   body.clean #modal, body.wall #modal { display: none !important; }
 
-  body.clean #ui, body.clean #labels, body.clean #hud, body.clean #panel, body.clean #gear { display: none; }
+  body.clean #labels, body.clean #hud, body.clean #panel, body.clean #gear { display: none; }
   /* режим обоев: без интерфейса, курсора и подсказок */
-  body.wall #ui, body.wall #labels, body.wall #hud, body.wall #panel, body.wall #gear, body.wall #boot { display: none !important; }
+  body.wall #labels, body.wall #hud, body.wall #panel, body.wall #gear, body.wall #boot { display: none !important; }
   body.wall { cursor: none; }
 
   #boot { position: fixed; inset: 0; display: grid; place-content: center; gap: 1em; justify-items: center;
@@ -410,9 +390,6 @@
   #panel .menuTabs button {flex:1 0 27%;border:1px solid #526b9e66;background:#131e34;color:#bdcdeb;border-radius:8px;cursor:pointer} .menuHeader button {border:1px solid #526b9e66;background:#131e34;color:#dce8ff;border-radius:8px;cursor:pointer} #panel .menuTabs .on {background:#294b82;color:#fff}
   #panel section>.console {margin:16px 0} #panel section>.row {margin-top:15px}
   button:focus-visible,input:focus-visible,summary:focus-visible {outline:2px solid #9ddcff;outline-offset:3px}
-  .navButton {position:fixed;top:12px;z-index:20;border:1px solid #526b9e80;border-radius:10px;background:#0c1226e8;color:#dce8ff;padding:10px 14px;cursor:pointer;font:600 13px system-ui}
-  #shipBtn {right:154px} #searchBtn {right:108px;z-index:20} #qSeg {display:grid!important;grid-template-columns:1fr 1fr} #helpBtn {right:62px;width:38px;padding:10px} #gear {z-index:20}
-  body.wall .navButton,body.clean .navButton {display:none} #ui .keys {display:none}
   #guide {box-sizing:border-box;width:min(620px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #718bbc66;border-radius:22px;padding:32px;background:#0b1425;color:#dce8ff;font:15px/1.6 system-ui,sans-serif;box-shadow:0 30px 100px #000b}
   #guide::backdrop {background:#020611b8;backdrop-filter:blur(5px)} #guide h2 {font-size:30px;margin:0 0 8px} #guide p {color:#a7bad8}
   .guideGrid {display:grid;grid-template-columns:110px 1fr;gap:12px;margin:24px 0} kbd {font:600 13px monospace;color:#bce9ff}
@@ -445,6 +422,110 @@
   #lunarStatus {color:#9edbff;font-weight:650}
   #lunarBar button {color:inherit;background:#182a44;border:1px solid #7998bf55;cursor:pointer;padding:9px 14px;border-radius:9px;font:inherit}
   #lunarBar #lunarAction {background:#a0dbff;color:#081021;font-weight:700}
+  /* Flight instruments */
+  :root {--ice:#87e8da;--ink:#09121ef2;--edge:1px solid #aac8dd38;--muted:#a3b8c9;--pad:24px;
+    --face:system-ui,-apple-system,sans-serif}
+  body.clean .flightUI,body.wall .flightUI,body.touring .flightUI {display:none!important}
+  #flightHead,#destinations,#simTime,#phys,#stat,#engine,#fpsCounter {font:500 13px/1.45 var(--face);font-variant-numeric:tabular-nums;letter-spacing:0;text-transform:none;color:#f3f8ff}
+  #flightHead {position:fixed;inset:0 0 auto;z-index:20;height:72px;display:flex;align-items:center;gap:8px;
+    padding:0 var(--pad);background:linear-gradient(#050c16fa,#07101de8);border-bottom:var(--edge)}
+  #flightHead svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  #flightHead .wordmark {display:flex;align-items:center;gap:12px;letter-spacing:.16em;font-size:15px;margin-right:auto}
+  #flightHead .wordmark svg {width:36px;height:36px;color:var(--ice)}
+  #flightHead button,#simTime button,#phys button {display:inline-flex;position:static;align-items:center;justify-content:center;gap:9px;cursor:pointer;
+    background:#ffffff08;color:#e3edf8;border:var(--edge);font:600 13px var(--face);border-radius:10px;height:38px;min-width:38px;width:auto;padding:0 12px;box-shadow:none}
+  #soundKey[aria-pressed=true] .mute,#soundKey[aria-pressed=false] .waves {display:none}
+  #flightHead #soundKey,#flightHead #gear,#flightHead #helpBtn {padding:0}
+  #flightHead #searchBtn {position:absolute;left:50%;transform:translateX(-50%);width:min(30vw,410px);justify-content:flex-start;color:#bdcddd;font-weight:450}
+  #flightHead kbd {margin-left:auto;border:var(--edge);padding:2px 6px;border-radius:5px;font-size:11px;color:#bed3e3}
+  #flightHead button:hover,#phys button:hover,#simTime button:hover {background:#84e7db22;border-color:#85ead790;color:white;transform:none}
+  #phys,#engine,#simTime,#destinations,#stat,#panel,#search,#guide,#lunarBar:not([hidden]),#tourBar:not([hidden]) {
+    background:var(--ink);border:var(--edge);box-shadow:0 8px 26px #0004;border-radius:16px;backdrop-filter:none;box-sizing:border-box}
+  #panel,#search {top:82px;max-height:calc(100dvh - 96px);overflow:auto;z-index:32;font:14px/1.5 var(--face);letter-spacing:0}
+  #panel {right:var(--pad)} #panel h2 {font:650 21px var(--face);letter-spacing:0;text-transform:none;color:white}
+  #panel .menuTabs button,#panel .menuAction,#panel .seg button,#panel .goto button {font:550 13px var(--face);border-radius:8px;background:#172636;color:#c6d9ed}
+  #panel .menuTabs button.on,#panel .seg button.on,#panel .timeRow button.on,#guide button,#lunarBar #lunarAction,#tourPhoto {background:var(--ice);color:#08201e}
+  #panel label.chk input:checked {background:#378d87;box-shadow:none}
+  #panel label.chk input:checked::after {background:white}
+  #guide {padding:28px;max-width:560px} #guide h2 {letter-spacing:-.03em} #guide .credits {font-size:11px;color:var(--muted);margin:18px 0 0}
+  #stat,#phys,#engine {left:var(--pad);width:280px;padding:17px}
+  #stat {top:92px;min-width:0;padding:12px 15px}
+  #stat .s1 {white-space:nowrap;overflow:hidden;color:#ebf6ff;font-size:13px;gap:10px} #stat.lock .s1 i {background:var(--ice);box-shadow:0 0 8px #87e8da88}
+  #statMode {overflow:hidden;text-overflow:ellipsis}
+  #stat:has(.s3[style*="block"]) {padding-block:6px}
+  #stat .s3 {font-size:11px;letter-spacing:0}
+  #phys {top:150px;pointer-events:auto;padding:19px;max-height:calc(100dvh - 335px);overflow:auto;scrollbar-width:thin}
+  #phys .ph {align-items:center;flex-wrap:wrap;margin:2px 0 14px;padding:0;box-shadow:none}
+  #phys .ph b {font:650 28px/1.2 var(--face);letter-spacing:-.035em;text-transform:none;color:white}
+  #phys .ph span {font:550 12px var(--face);letter-spacing:0;color:var(--ice);text-transform:capitalize}
+  #phys .pr {padding:5px 0;gap:8px}
+  #phys .pr span,#engine .cFoot {color:var(--muted)}
+  #phys .pr b {color:#edf4fc;font-weight:550;overflow-wrap:anywhere}
+  #phys .rangeRow {border-block:var(--edge);padding:12px 0;margin-bottom:9px}
+  #phys .rangeRow b {color:var(--ice)}
+  #phys button {width:100%;margin-top:12px;color:var(--ice);background:#83dfcf0d}
+  #engine,#simTime,#destinations {position:fixed;bottom:var(--pad);height:110px;z-index:9}
+  #engine {padding:12px 16px}
+  #engine .cTop,#engine .cTop b {color:#deecfb;letter-spacing:0;font:600 13px var(--face);text-transform:none;text-shadow:none}
+  #engine .cTop b {color:var(--ice)}
+  #engine .ruler {display:none} #engine #sSpeed {margin:12px 0;display:block}
+  #engine .seg {display:flex;gap:4px;margin:0} #engine .seg button {flex:1;background:#192939;font:550 12px var(--face);color:#d1e0f0;padding:5px 0;border-radius:6px}
+  #engine .seg button.on {background:#275551;color:#b1fff2}
+  #engine .cFoot {position:absolute;top:14px;left:41%;margin:0;font:12px var(--face);letter-spacing:0}
+  #simTime {right:var(--pad);width:232px;padding:15px 17px}
+  #simTime .dateRow {display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  #simDate {font-weight:650;font-size:15px} #simRate {color:var(--ice)}
+  #simTime .timeKeys {display:flex;gap:6px} #simTime button {flex:1;font-size:15px;height:34px;padding:0}
+  #destinations {left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:8px;align-items:stretch;max-width:calc(100vw - 630px);overflow:auto;scrollbar-width:thin}
+  #destinations button {flex:1 0 auto;min-width:clamp(62px,4.8vw,88px);display:grid;place-items:center;align-content:center;gap:10px;
+    border:1px solid transparent;border-radius:10px;color:#bed0e1;background:none;font:550 12px var(--face);cursor:pointer;padding:0 5px}
+  #destinations button:hover {background:#ffffff10;color:white}
+  #destinations button[aria-current=true] {border-color:#86e5d759;background:#84e9d51a;color:var(--ice)}
+  .planetIcon {width:34px;height:34px;border-radius:50%;display:block;position:relative;background-size:cover;background-position:center;box-shadow:inset -7px -3px 9px #000b,inset 2px 1px 5px #fff4}
+  .planetIcon[data-map="9"] {box-shadow:0 0 14px #ffa53b66}
+  .planetIcon[data-map="5"]::after {content:"";position:absolute;left:-9px;top:11px;width:46px;height:8px;border:3px solid #dfcfabbd;border-top-color:transparent;border-radius:50%;transform:rotate(-25deg)}
+  #fpsCounter {position:static;padding:0 12px;background:none;border:none;box-shadow:none;color:var(--muted);font:12px ui-monospace,monospace}
+  #hud {left:50%;transform:translateX(-50%);top:85px;background:var(--ink);border:var(--edge);padding:10px;color:white;z-index:10;border-radius:10px}
+  #toast {bottom:150px}
+  #stat {pointer-events:auto}
+  #phys .rangeRow {font-variant-numeric:tabular-nums}
+  @media(min-width:2100px){#flightHead,#phys,#stat,#engine,#destinations,#simTime,#panel,#search,#guide,#lunarBar,#tourBar {zoom:1.4}}
+  @media(min-width:3200px){#flightHead,#phys,#stat,#engine,#destinations,#simTime,#panel,#search,#guide,#lunarBar,#tourBar {zoom:1.8}}
+  @media(max-width:1300px){#destinations {left:320px;right:272px;transform:none;max-width:none}#destinations button {min-width:53px;font-size:11px}}
+  @media(max-width:1110px){#destinations {left:var(--pad);right:var(--pad);height:85px} #engine,#simTime {bottom:120px}#phys {max-height:calc(100dvh - 400px)}}
+  #phys,#destinations,#panel,#search {scrollbar-color:#50687b transparent;scrollbar-width:thin}
+  #panel,#search {background:#0b1521fc}
+  #panel select {border:var(--edge);background:#172636;color:white;padding:6px;border-radius:6px}
+  #panel .note,#panel .bmEmpty {color:var(--muted);font:12px/1.5 var(--face)}
+  #panel .row>span,#panel label.chk {color:#dae6ef}
+  #panel h3 {margin:14px 0 8px}
+  #hud {max-width:90vw;white-space:pre-wrap}
+  @media(max-width:980px){#flightHead #fpsCounter {display:none}}
+  @media(max-height:820px) and (min-width:601px){
+    #phys {padding:14px}#phys .pr {padding:3px 0}#phys .rangeRow {padding:7px 0}
+    #phys .ph {margin-bottom:8px}#phys .ph b {font-size:22px}
+    #phys button {margin-top:7px;height:32px}
+  }
+  @media(max-height:700px){#phys .pr:not(.rangeRow){display:none!important} #phys .ph b {font-size:22px}#phys {max-height:none;padding:14px}#phys .rangeRow {margin:0}#phys button {margin-top:9px}}
+  @media(max-width:850px){
+    :root {--pad:12px}#flightHead {height:58px;gap:5px} #flightHead .wordmark {font-size:12px;gap:7px}
+    #flightHead #searchBtn {position:static;transform:none;width:38px;padding:0;justify-content:center}
+    #searchBtn span,#searchBtn kbd,#fpsCounter {display:none}
+    #panel,#search {top:65px;max-height:calc(100dvh - 76px)}#panel {width:min(430px,calc(100vw - 24px))}
+    #stat {top:70px}#phys {top:126px}#phys,#stat {width:230px}
+    #engine {bottom:108px} #simTime {bottom:108px}
+  }
+  @media(max-width:600px){
+    #flightHead .wordmark span,#flightHead #shipBtn svg,#engine,#simTime {display:none}
+    #stat {width:auto;max-width:calc(100vw - 24px);top:67px;padding:8px 12px}
+    body:not(.clean):not(.wall) #phys {display:block;top:auto;bottom:108px;width:calc(100vw - 24px);padding:12px 14px;max-height:31dvh}
+    #phys .ph {justify-content:start;margin:0 0 6px;max-width:54%}#phys .ph span {display:none}#phys .ph b {font-size:20px}
+    #phys .pr:not(.rangeRow){display:none!important}#phys .rangeRow {margin:0;padding:5px 0 0;border-bottom:0}
+    #phys button {position:absolute;top:8px;right:12px;width:auto;height:28px;font-size:11px;margin:0}
+    #destinations button {min-width:60px}
+    #flightHead #shipBtn {padding:0 8px}
+  }
+  @media(max-height:560px){#engine,#simTime,#phys,#hud {display:none!important}#destinations {height:72px} .planetIcon {width:28px;height:28px}}
 </style>
 </head>
 <body>
@@ -480,16 +561,16 @@
 </div>
 <div id="boot"><span data-i18n="boot">Собираю систему</span><i><b></b></i></div>
 <pre id="hud"></pre>
-<output id="fpsCounter" aria-label="FPS">— FPS</output>
+
 <div id="labels"></div>
 <div id="skyLabels"></div>
 <div id="stat">
   <div class="s1"><i></i><b id="statMode">Свободный полёт</b></div>
-  <div class="s2"><span id="statTime">5 сут/с</span><span>·</span><span id="statSound">звук</span></div>
   <div class="s3" id="statHint" data-i18n="hintAbort">R — прервать вход</div>
 </div>
 <div id="phys">
   <div class="ph"><b id="physName">Земля</b><span id="physKind">планета</span></div>
+  <div class="pr rangeRow"><span id="rangeLabel"></span><b id="bodyRange"></b></div>
   <div class="pr"><span data-i18n="physGravity">Притяжение</span><b id="physG">9.81 м/с² · 1.00 g</b></div>
   <div class="pr"><span data-i18n="physAtm">Атмосфера</span><b id="physAtm">1.01 бар · N₂/O₂</b></div>
   <div class="pr"><span data-i18n="physWater">Вода</span><b id="physWater">71 % океан</b></div>
@@ -498,6 +579,7 @@
   <div class="pr"><span id="physLD" data-i18n="physDay">Сутки</span><b id="physDay">23.9 ч</b></div>
   <div class="pr" id="physPhaseRow" style="display:none"><span data-i18n="physPhase">Фаза</span><b id="physPhase">—</b></div>
   <div class="pr" id="physOrbRow" style="display:none"><span data-i18n="physOrb">Орбита</span><b id="physOrb">—</b></div>
+  <button id="focusAction"></button>
 </div>
 <div id="bhMark"><span class="dot"></span><span class="arr"></span><span data-i18n="singularity">Сингулярность</span></div>
 <div id="burn">
@@ -528,9 +610,20 @@
   </div>
   <div class="cFoot" id="spdUnit">720 ед/с · колесо тоже крутит</div>
 </div>
-<button id="shipBtn" class="navButton" data-i18n="shipMenu">Корабль</button><button id="helpBtn" class="navButton" aria-label="Помощь">?</button>
-<button id="gear" aria-label="Настройки">⚙</button>
-<button id="searchBtn" aria-label="Поиск" title="Поиск">⌕</button>
+<header id="flightHead" class="flightUI">
+  <b class="wordmark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><ellipse cx="12" cy="12" rx="11.5" ry="3.3" transform="rotate(-35 12 12)"/><circle cx="18" cy="5" r="1.5" fill="currentColor"/></svg><span>SOLAR SYSTEM</span></b>
+  <button id="searchBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg><span data-i18n="findBody"></span><kbd>F</kbd></button>
+  <output id="fpsCounter" aria-label="FPS">— FPS</output>
+  <button id="shipBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 19-9-5-9 5z"/></svg><span data-i18n="shipMenu"></span></button>
+  <button id="soundKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="mute" d="m16 10 5 5m0-5-5 5"/></svg></button>
+  <button id="helpBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14m0 3v.1"/></svg></button>
+  <button id="gear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button>
+</header>
+<nav id="destinations" class="flightUI"></nav>
+<section id="simTime" class="flightUI">
+  <div class="dateRow"><time id="simDate"></time><span id="simRate"></span></div>
+  <div class="timeKeys"><button id="simDown">−</button><button id="simPause">Ⅱ</button><button id="simUp">+</button></div>
+</section>
 <div id="search">
   <input id="searchInput" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="searchPlaceholder" placeholder="Объект: Марс, Europa, МКС…">
   <div id="searchList"></div>
@@ -668,6 +761,7 @@
   <p data-i18n="guideTip">Для спокойного полёта включите «Безопасное исследование» в меню корабля. Если движение тормозит, выберите низкую графику в настройках.</p>
   <label><input id="guideRepeat" type="checkbox"><span data-i18n="guideRepeat">Показывать при запуске</span></label>
   <button id="guideStart" data-i18n="guideStart">Начать исследование</button>
+  <div class="credits" data-i18n="credits">карты планет: Solar System Scope · панорама неба: ESO/S. Brunier — CC BY 4.0</div>
 </dialog>
 <div id="modal">
   <div class="mbox">
@@ -677,19 +771,13 @@
     <div class="mrow"><button id="mCancel" data-i18n="mCancel">Отмена</button><button id="mOk" data-i18n="mOk">ОК</button></div>
   </div>
 </div>
-<div id="ui">
-  <h1>Solar System</h1>
-  <div class="sub" data-i18n="sub">реальные карты планет · свободный полёт</div>
-  <div class="keys" data-i18n-html="keys"><b>W A S D</b> — лететь · <b>Q E</b> — вниз/вверх · <b>Shift</b> — быстрее · <b>колесо</b> — скорость · <b>1–8</b> — планеты · <b>9</b> — солнце · <b>0</b> — луна · <b>T</b> — слежение · <b>B</b> — чёрная дыра · <b>V</b> — обзор · <b>O</b> — панель · <b>+/−</b> — время · <b>M</b> — звук · <b>клик</b> — мышь · <b>H</b> — телеметрия</div>
-  <div class="credits" data-i18n="credits">карты планет: Solar System Scope · панорама неба: ESO/S. Brunier — CC BY 4.0</div>
-</div>
 <pre id="err"></pre>
 
 <script>
 (async () => {
 'use strict';
 const $ = (id) => document.getElementById(id);
-const canvas = $('c'), errEl = $('err'), boot = $('boot'), ui = $('ui');
+const canvas = $('c'), errEl = $('err'), boot = $('boot');
 const fail = (e) => {
   const m = String((e && e.stack) || e);
   console.error(m);
@@ -803,7 +891,8 @@ const I18N = {
     singularity: 'Сингулярность', voidTitle: 'Горизонт событий',
     voidSub: 'отсюда не выходит даже свет', burnExit: 'Выбраться',
     daysPerSec: '{0} <small>сут/с</small>', paused: 'пауза',
-    speedUnit: '{0} ед/с · колесо тоже крутит',
+    speedUnit: '{0} ед/с', findBody:'Найти объект', rangeTo:'До поверхности', unit:' ед.',
+    goNear:'Подлететь', letGo:'Свободный полёт', skipTrip:'Завершить перелёт', slower:'Замедлить время', faster:'Ускорить время', resumeSim:'Продолжить', pauseSim:'Пауза',
     clockDays: '{0} сут', clockMonths: '{0} мес', clockYears: '{0} года',
     statFree: 'Свободный полёт', statTrack: 'Слежение · {0}', statCentered: ' · в центре',
     statEntry: 'Вход в атмосферу · {0}', statFall: 'Падение в чёрную дыру', statHeat: 'Жар Солнца',
@@ -897,7 +986,8 @@ const I18N = {
     singularity: 'Singularity', voidTitle: 'Event horizon',
     voidSub: 'not even light gets out', burnExit: 'Escape',
     daysPerSec: '{0} <small>d/s</small>', paused: 'paused',
-    speedUnit: '{0} u/s · wheel works too',
+    speedUnit: '{0} u/s', findBody:'Find an object', rangeTo:'To surface', unit:' u',
+    goNear:'Fly to object', letGo:'Free flight', skipTrip:'Finish flight', slower:'Slow down time', faster:'Speed up time', resumeSim:'Resume', pauseSim:'Pause',
     clockDays: '{0} d', clockMonths: '{0} mo', clockYears: '{0} yr',
     statFree: 'Free flight', statTrack: 'Tracking · {0}', statCentered: ' · centered',
     statEntry: 'Atmosphere entry · {0}', statFall: 'Black hole infall', statHeat: 'Solar heat',
@@ -2998,6 +3088,25 @@ try {
     moonGrid = new Uint8Array(dem.width*dem.height);
     for (let i=0;i<moonGrid.length;i++) moonGrid[i]=pixels[i*4];
   }
+  if (!WALL) {
+    // Маленькие копии уже декодированных карт для переключателя объектов.
+    const preview=document.createElement('canvas');
+    preview.width=preview.height=96;
+    const brush=preview.getContext('2d');
+    for (const layer of [9,0,1,2,8,3,4,5,6,7]) {
+      const i=layer===9 ? SUN_INDEX : layer;
+      brush.drawImage(bitmaps[layer],512,0,1024,1024,0,0,96,96);
+      const button=document.createElement('button');
+      button.dataset.body=i;
+      const disc=document.createElement('span');
+      disc.className='planetIcon';
+      disc.dataset.map=layer;
+      disc.style.backgroundImage='url('+preview.toDataURL()+')';
+      button.append(disc,document.createElement('span'));
+      button.onclick=()=>{ closeSearch(); closeMenu(); gotoBody(i); };
+      $('destinations').append(button);
+    }
+  }
   dem.close();
   const MIPN = 12;
   mapsTex = device.createTexture({
@@ -4442,7 +4551,7 @@ function projectToScreen(wx, wy, wz) {
     0.5 - 0.5 * (dx * (-sy * sp) + dy * cp + dz * (cy * sp)) / (tanV * z),
   ];
 }
-let locked = false, hideUI = false, showHud = PARAMS.has('hud');
+let locked = false, showHud = PARAMS.has('hud');
 const hud = $('hud');
 if (showHud) hud.style.display = 'block';
 const t0 = performance.now();
@@ -4475,6 +4584,17 @@ function applyLang() {
     const v = d[el.dataset.i18nPlaceholder];
     if (typeof v === 'string') el.placeholder = v;
   }
+  $('destinations').setAttribute('aria-label',T('goto'));
+  for (const btn of $('destinations').children) {
+    const i=+btn.dataset.body;
+    btn.lastElementChild.textContent=bname(ALL[i]);
+    btn.title=bname(ALL[i])+' · '+(i===SUN_INDEX?9:i===8?0:i+1);
+  }
+  $('sSpeed').setAttribute('aria-label',T('engine'));
+  $('simDown').setAttribute('aria-label',T('slower'));
+  $('simUp').setAttribute('aria-label',T('faster'));
+  $('rangeLabel').textContent=T('rangeTo');
+  $('bodyRange').title=LANG==='ru'?'Расстояние в единицах симуляции':'Distance in simulation units';
   const sb = $('searchBtn');
   if (sb) { sb.title = d.search; sb.setAttribute('aria-label', d.search); }
   $('helpBtn').setAttribute('aria-label',T('helpMenu'));
@@ -4498,7 +4618,7 @@ function applyLang() {
   syncDateUI();
   syncSpeedUI();
   statSig = ''; updateStat();
-  physSig = -1; updatePhys();
+  physSig = -1; physT=-Infinity; updatePhys();
   lastClockDay = -1;
   statHintEl.dataset.k = ''; statHintOn = false;
 }
@@ -4954,7 +5074,7 @@ function updateBHMark() {
 }
 
 // текущее состояние: режим слежения и события, время, звук — видно и при захваченной мыши
-const statEl = $('stat'), statModeEl = $('statMode'), statTimeEl = $('statTime'), statSoundEl = $('statSound'), statHintEl = $('statHint');
+const statEl = $('stat'), statModeEl = $('statMode'), statHintEl = $('statHint');
 let statSig = '', statHintOn = false;
 function updateStat() {
   const showHint = bodyFall >= 0 || !!flight;
@@ -4984,8 +5104,13 @@ function updateStat() {
   if (sig === statSig) return;
   statSig = sig;
   statModeEl.textContent = mode;
-  statTimeEl.textContent = time;
-  statSoundEl.textContent = snd;
+  statModeEl.title=mode;
+  $('simRate').textContent=time;
+  $('simPause').textContent=daysPerSec>0?'Ⅱ':'▶';
+  $('simPause').setAttribute('aria-label',T(daysPerSec>0?'pauseSim':'resumeSim'));
+  $('soundKey').setAttribute('aria-pressed',String(soundOn));
+  $('soundKey').title=T('audioMenu')+' · '+snd+' (M)';
+  $('soundKey').setAttribute('aria-label',T('audioMenu'));
   statEl.className = cls;
 }
 
@@ -5059,21 +5184,41 @@ const PHYS_FALLBACK = {
   interstellar: { g: 0.0001, atm: 'нет', water: 'нет', t: '—', km: 0.1, day: '—' },
   planet: { g: 9.0, atm: '—', water: '—', t: '—', km: 6000, day: '—' },
 };
+$('focusAction').onclick=()=>{
+  if (flight) finishFlight();
+  else if (target>=0) releaseTarget();
+  else gotoBody(nearestBody());
+};
+$('simPause').onclick=()=>$('tPause').click();
+$('simDown').onclick=()=>timeStep(-1);
+$('simUp').onclick=()=>timeStep(1);
 const physEl = $('phys');
 let physSig = -1, physT = 0;
 const fmtKm = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, LANG === 'en' ? ',' : ' ');
 function updatePhys() {
+  const now = performance.now();
+  if (now - physT < 180) return;
+  physT = now;
+  const i = flight?.i ?? (target >= 0 ? target : nearestBody());
+  const date=isoFromDays(simDays);
+  if ($('simDate').textContent!==date) $('simDate').textContent=date;
+  for (const btn of $('destinations').children) {
+    const active=String(+btn.dataset.body===(flight?.i ?? target));
+    if (btn.getAttribute('aria-current')!==active) btn.setAttribute('aria-current',active);
+  }
   if (!SET.phys) {
     if (physEl.style.display !== 'none') physEl.style.display = 'none';
     return;
   }
   if (physEl.style.display === 'none') physEl.style.display = '';
-  const now = performance.now();
-  if (now - physT < 220) return;
-  physT = now;
-  const i = target >= 0 ? target : nearestBody();
+
   if (i < 0) return;
   const b0 = ALL[i];
+  const distance=Math.max(0,Math.hypot(posX-b0.pos[0],posY-b0.pos[1],posZ-b0.pos[2])-b0.R);
+  const range=(distance<100 ? distance.toFixed(1) : fmtKm(Math.round(distance)))+T('unit');
+  if ($('bodyRange').textContent!==range) $('bodyRange').textContent=range;
+  const action=T(flight?'skipTrip':target>=0?'letGo':'goNear');
+  if ($('focusAction').textContent!==action) $('focusAction').textContent=action;
   // у Луны фаза меняется со временем, поэтому её карточку обновляем всегда
   if (i === physSig && b0.name !== 'Луна') return;
   physSig = i;
@@ -6811,7 +6956,6 @@ buildGo();
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   document.body.classList.toggle('locked', locked);
-  if (locked) ui.classList.add('hide');
 });
 canvas.addEventListener('pointerdown', e => {
   if (!tour?.lunar || !e.isPrimary) return;
@@ -6884,8 +7028,7 @@ addEventListener('keydown', (e) => {
     if (flight) { e.preventDefault(); finishFlight(); toast(T('toastFlightSkip')); return; }
     if (document.pointerLockElement) document.exitPointerLock();
     closeMenu();
-    document.body.classList.remove('clean', 'quiet');
-    ui.classList.remove('hide');
+    document.body.classList.remove('clean');
     return;
   }
   const tag = e.target && e.target.tagName;
@@ -6918,7 +7061,6 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     document.body.classList.remove('clean');
     if (document.pointerLockElement) document.exitPointerLock();
-    ui.classList.remove('hide');
     if(panel.classList.contains('open')) closeMenu(); else showMenu('graphics');
   }
   if (e.code === 'Equal' || e.code === 'NumpadAdd') { e.preventDefault(); timeStep(1); }
@@ -6946,14 +7088,12 @@ addEventListener('keydown', (e) => {
     else if (n === 0) gotoBody(8);
   }
   if (e.code === 'KeyH') {
-    showHud = !showHud; hideUI = showHud;
+    showHud = !showHud;
     hud.style.display = showHud ? 'block' : 'none';
-    ui.classList.toggle('hide', hideUI || locked);
   }
   if (e.code === 'Tab') {
     e.preventDefault();
     document.body.classList.toggle('clean');
-    document.body.classList.remove('quiet');
     return;
   }
 });
@@ -6963,17 +7103,6 @@ addEventListener('keyup', (e) => {
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.boost = 0;
 });
 addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
-// большие титулы и подсказки убираются: через 10 с или при первом движении
-// (вернуть — клавишей Tab, она заодно снимает режим без интерфейса)
-let introT = setTimeout(() => document.body.classList.add('quiet'), 10000);
-function quietIntro() {
-  document.body.classList.add('quiet');
-  clearTimeout(introT);
-}
-addEventListener('keydown', (e) => {
-  if (KEYMAP[e.code] || e.code === 'ShiftLeft' || e.code === 'ShiftRight') quietIntro();
-});
-canvas.addEventListener('pointerdown', quietIntro);
 // скорость полёта: слайдер по логарифмической шкале + быстрые отметки
 const SPD_MIN = 0.15, SPD_MAX = 40;
 const spdToSlider = (m) => Math.round((100 * Math.log(m / SPD_MIN)) / Math.log(SPD_MAX / SPD_MIN));
@@ -6995,7 +7124,7 @@ function setSpeed(m) {
   syncSpeedUI();
 }
 addEventListener('wheel', (e) => {
-  if (!tour && !WALL && !$('guide').open && !e.target.closest?.('#panel,#search,#modal,dialog')) setSpeed(speedMul * (1 - Math.sign(e.deltaY) * 0.15));
+  if (!tour && !WALL && !$('guide').open && !e.target.closest?.('#panel,#search,#modal,dialog,#phys,#destinations,#flightHead,#simTime')) setSpeed(speedMul * (1 - Math.sign(e.deltaY) * 0.15));
 }, { passive: true });
 
 const BASE_SPEED = 900;
@@ -7825,7 +7954,7 @@ function showMenu(section=menuSection) {
   if(!panel.classList.contains('open')) menuReturnFocus=document.activeElement;
   if(document.pointerLockElement) document.exitPointerLock();
   clearMovement();
-  document.body.classList.remove('clean','quiet');
+  document.body.classList.remove('clean');
   menuSection=section; panel.classList.add('open');
   for(const el of panel.querySelectorAll('[data-section]')) el.hidden=el.dataset.section!==section;
   for(const b of panel.querySelectorAll('[data-menu]')) { const on=b.dataset.menu===section;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on)); }
@@ -7860,6 +7989,7 @@ function setupMenus() {
   panel.querySelector('[data-section="graphics"]').append($('qualityStatus'));
   const help=document.createElement('button');help.className='menuAction';help.dataset.i18n='helpMenu';help.textContent=T('helpMenu');help.onclick=()=>showGuide();panel.querySelector('[data-section="interface"]').append(help);
   $('shipBtn').onclick=()=>panel.classList.contains('open')&&menuSection==='ship'?closeMenu():showMenu('ship');
+  $('soundKey').onclick=toggleSound;
   $('helpBtn').onclick=()=>showGuide();
 }
 function showGuide() {
